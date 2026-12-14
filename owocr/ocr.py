@@ -3259,7 +3259,7 @@ class CharSpotOCREngine:
         except ImportError as e:
             logger.warning(
                 'Dependencies not available, CharSpot OCR will not work! '
-                'Install with "pip install \\"owocr[charspot]\\"". '
+                'Install the optional dependency with pip install owocr[charspot]. '
                 f'Import error: {e}'
             )
             return False
