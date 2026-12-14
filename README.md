@@ -3,7 +3,7 @@
 <h1>OwOCR</h1>
 </div>
 
-OwOCR is a text recognition tool that continuously scans for images and performs OCR (Optical Character Recognition) on them. Its main focus is Japanese, but it works for many other languages.
+OwOCR is a text recognition tool that continuously scans for images and performs OCR (Optical Character Recognition) on them. Its main focus is Japanese, but it works for many other languages. Supported image inputs include PNG, JPEG, BMP, GIF, WebP, AVIF, and JPEG XL.
 
 ## Demo
 
