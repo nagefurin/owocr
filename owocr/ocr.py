@@ -3206,6 +3206,211 @@ def _patch_meikiocr_model_loader(meikiocr_module, model_root):
     return restore
 
 
+
+_CHARSPOT_MODELS = {
+    'small': 'muscgab/manga-ocr-charspot-small',
+    'nano': 'muscgab/manga-ocr-charspot-nano',
+}
+_CHARSPOT_REQUIRED_FILES = ('config.json', 'vocab.json', 'model.onnx')
+_CHARSPOT_DOWNLOAD_FILES = (
+    'config.json',
+    'vocab.json',
+    'model.onnx',
+    'LICENSE',
+    'LICENSE_MODEL',
+    'NOTICE.md',
+)
+
+
+def _charspot_missing_files(model_dir):
+    """Return required CPU runtime files missing from a CharSpot model directory."""
+    return [name for name in _CHARSPOT_REQUIRED_FILES if not (model_dir / name).is_file()]
+
+
+class CharSpotOCREngine:
+    name = 'charspot'
+    readable_name = 'CharSpot OCR'
+    key = 'x'
+    config_entry = 'charspot'
+    available = False
+    local = True
+    manual_language = False
+    coordinate_support = True
+    threading_support = True
+    capabilities = EngineCapabilities(
+        symbols=True,
+        symbol_bounding_boxes=True,
+        words=True,
+        word_bounding_boxes=True,
+        lines=True,
+        line_bounding_boxes=True,
+        paragraphs=False,
+        paragraph_bounding_boxes=False
+    )
+
+    def _import_dependencies(self):
+        logger.info('Loading dependencies for CharSpot OCR')
+        try:
+            from huggingface_hub import snapshot_download
+            if self.model_variant == 'small':
+                from manga_ocr_charspot_small import MangaOcrCharspotSmall as CharSpotModel
+            else:
+                from manga_ocr_charspot_nano import MangaOcrCharspotNano as CharSpotModel
+        except ImportError as e:
+            logger.warning(
+                'Dependencies not available, CharSpot OCR will not work! '
+                'Install with "pip install \\"owocr[charspot]\\"". '
+                f'Import error: {e}'
+            )
+            return False
+
+        self._snapshot_download = snapshot_download
+        self._model_class = CharSpotModel
+        return True
+
+    def __init__(self, config={}):
+        self.model_variant = str(config.get('model', 'small')).strip().lower()
+        if self.model_variant not in _CHARSPOT_MODELS:
+            logger.warning(
+                f'Unknown CharSpot model "{self.model_variant}". Choose "small" or "nano".'
+            )
+            return
+
+        configured_path = str(config.get('charspot_path', '')).strip()
+        self.model_root = (
+            Path(os.path.expandvars(os.path.expanduser(configured_path)))
+            if configured_path else None
+        )
+
+        try:
+            threads = int(config.get('threads', 0) or 0)
+        except (TypeError, ValueError):
+            threads = 0
+        self.threads = threads if threads > 0 else None
+
+        self.model = None
+        self._load_error = None
+        if not self._import_dependencies():
+            return
+
+        # Keep startup quick; the selected model is downloaded and loaded on first OCR.
+        self.available = True
+        logger.info(
+            f'CharSpot OCR available ({self.model_variant}); '
+            'model loading is deferred until first use'
+        )
+
+    def _load_model(self):
+        if self.model is not None:
+            return True
+
+        repo_id = _CHARSPOT_MODELS[self.model_variant]
+        try:
+            if self.model_root:
+                if self.model_root.exists() and not self.model_root.is_dir():
+                    raise NotADirectoryError(
+                        f'Configured CharSpot path is not a directory: {self.model_root}'
+                    )
+                model_dir = self.model_root / self.model_variant
+                model_dir.mkdir(parents=True, exist_ok=True)
+
+                # A complete local model is used directly. An incomplete or new folder
+                # receives the selected model only, not the other model variant.
+                if _charspot_missing_files(model_dir):
+                    self._snapshot_download(
+                        repo_id=repo_id,
+                        local_dir=str(model_dir),
+                        allow_patterns=list(_CHARSPOT_DOWNLOAD_FILES),
+                    )
+            else:
+                model_dir = Path(self._snapshot_download(
+                    repo_id=repo_id,
+                    cache_dir=str(get_cache_dir('charspot')),
+                    allow_patterns=list(_CHARSPOT_DOWNLOAD_FILES),
+                ))
+
+            missing_files = _charspot_missing_files(model_dir)
+            if missing_files:
+                raise FileNotFoundError(
+                    f'CharSpot model download is incomplete. Missing: {", ".join(missing_files)}'
+                )
+
+            self.model = self._model_class(
+                model_dir=model_dir,
+                backend='onnx',
+                threads=self.threads,
+            )
+            logger.info(f'CharSpot OCR ready ({self.model_variant}, ONNX Runtime CPU)')
+            return True
+        except Exception as e:
+            self._load_error = str(e)
+            logger.warning(f'Failed to load CharSpot OCR ({self.model_variant}): {e}')
+            return False
+
+    def __call__(self, img):
+        img, is_path = input_to_pil_image(img)
+        if img is None:
+            return (False, 'Invalid image provided')
+
+        try:
+            if self.model is None and not self._load_model():
+                return (False, f'CharSpot OCR failed to load: {self._load_error}')
+
+            response = self.model.read(img.convert('RGB'))
+            text = response.get('text', '') or ''
+            symbols = []
+
+            for char_info in response.get('chars', []):
+                try:
+                    char_text = char_info['char']
+                    x0, y0, x1, y1 = char_info['box']
+                except (KeyError, TypeError, ValueError):
+                    continue
+
+                if not char_text:
+                    continue
+
+                symbols.append(Symbol(
+                    text=str(char_text),
+                    bounding_box=rectangle_to_bounding_box(
+                        x0, y0, x1, y1, img.width, img.height
+                    )
+                ))
+
+            if symbols and not text:
+                text = ''.join(symbol.text for symbol in symbols)
+
+            paragraphs = []
+            if text and symbols:
+                line_bbox = merge_bounding_boxes(symbols)
+                word = Word(
+                    text=text,
+                    bounding_box=line_bbox,
+                    symbols=symbols
+                )
+                line = Line(
+                    bounding_box=line_bbox,
+                    words=[word],
+                    text=text
+                )
+                paragraphs.append(Paragraph(
+                    bounding_box=line_bbox,
+                    lines=[line]
+                ))
+
+            return (True, OcrResult(
+                image_properties=ImageProperties(width=img.width, height=img.height),
+                paragraphs=paragraphs,
+                engine_capabilities=self.capabilities
+            ))
+        except Exception as e:
+            logger.warning(f'CharSpot OCR failed: {e}')
+            return (False, f'CharSpot OCR failed: {e}')
+        finally:
+            if is_path:
+                img.close()
+
+
 class MeikiOCR:
     name = 'meikiocr'
     readable_name = 'meikiocr'
