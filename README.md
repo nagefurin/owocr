@@ -23,7 +23,7 @@ Easy to install Windows and macOS packages can be downloaded [here](https://gith
 - A "Log Viewer" window will shop up, showing information messages. A tray icon in the macOS menu bar/Windows task bar will show up. You can close the log viewer if you want.
 - By default owocr monitors the clipboard for images and outputs recognized text back to the clipboard. You can change this from the configuration, accessible from the tray icon.
 - With a left click on the tray icon you can pause/unpause on Windows, from the right click menu (left click on macOS) you can change the engine, pause/unpause, change the screen capture area selection, take a screenshot of the selected screen/window, launch the configuration, and reopen the log viewer if you closed it. The icon will be dimmed to show when owocr is paused.
-- In these versions the engines included by the release build are already available, so you don't need to install anything else for those engines. The Windows portable build includes the CPT-flex inference engine. For a Python installation, Hayai OCR and Manga OCR CPT-flex are optional extras: `pip install "owocr[hayaiocr]"` and `pip install "owocr[mangaocrcpt]"`. CPT-flex model weights are not bundled.
+- In these versions the engines included by the release build are already available, so you don't need to install anything else for those engines. The Windows portable build includes the CPT-flex and CharSpot inference packages; their model weights are downloaded separately when needed. For a Python installation, Hayai OCR, Manga OCR CPT-flex, and CharSpot are optional extras: `pip install "owocr[hayaiocr]"`, `pip install "owocr[mangaocrcpt]"`, and `pip install "owocr[charspot]"`.
 
 ### Portable Windows ZIP (this fork)
 
