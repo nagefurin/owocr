@@ -336,7 +336,7 @@ class ConfigGUI:
                 # Supernova v2.7
                 ('hayaisupernova_path', 'str', 'Hayai v2.7 Supernova model name or path', 'JustANormalTinkerer/hayai-ocr-v2.7-supernova'),
                 ('use_onnx', 'bool', 'Use ONNX Runtime for Supernova instead of PyTorch', False),
-                ('onnx_model_path', 'str', 'Supernova ONNX source: Hugging Face repo ID or local directory (blank = default repository)', ''),
+                ('onnx_model_path', 'str', 'Supernova ONNX: Hugging Face repo ID or local download directory (missing files download here)', ''),
                 ('onnx_precision', 'dropdown', 'Supernova ONNX precision (all variants cached on first download)', ['int8', 'int4', 'fp16', 'fp32']),
                 ('onnx_threads', 'int', 'ONNX CPU threads (0 = automatic)', 0),
                 # Nova v2.5
