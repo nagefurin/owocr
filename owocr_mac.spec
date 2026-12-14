@@ -3,6 +3,7 @@ from PyInstaller.utils.hooks import collect_data_files, collect_submodules
 
 import sys
 import pathlib
+import importlib.util
 sys.path.insert(0, str(pathlib.Path().absolute()))
 from owocr import __version__, __version_string__
 
@@ -10,6 +11,12 @@ datas = collect_data_files('rapidocr', include_py_files=False)
 datas += collect_data_files('unidic_lite', include_py_files=False)
 datas += collect_data_files('manga_ocr', include_py_files=True)
 datas += collect_data_files('manga_ocr_cpt', include_py_files=True)
+# Transformers imports Hugging Face's `kernels` package at runtime. Its
+# dependency manifests and other JSON resources are not discovered as Python imports.
+kernels_spec = importlib.util.find_spec('kernels')
+if kernels_spec is not None:
+    datas += collect_data_files('kernels')
+
 datas += [( 'third_party_licenses/manga-ocr-CPT-LICENSE', 'third_party_licenses' )]
 datas += [( 'third_party_licenses/manga-ocr-CPT-NOTICE.md', 'third_party_licenses' )]
 datas += [( 'owocr/data', 'owocr/data' )]
