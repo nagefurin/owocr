@@ -325,7 +325,7 @@ class ConfigGUI:
                 ('force_cpu', 'bool', 'Force CPU usage', False),
             ],
             'meikiocr': [
-                ('meikiocr_path', 'str', 'MeikiOCR Hugging Face model cache directory (blank = default)', ''),
+                ('meikiocr_path', 'str', 'MeikiOCR local ONNX model directory or dedicated Hugging Face cache root (blank = default)', ''),
             ],
             'hayaiocr': [
                 # Supernova v2.7
