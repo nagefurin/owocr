@@ -94,8 +94,11 @@ def test_meikiocr_reuses_shared_hub_cache_before_downloading(monkeypatch, tmp_pa
     cached_model = snapshot / filename
     cached_model.write_bytes(b"cached model")
 
+    hub_package = ModuleType("huggingface_hub")
+    hub_package.__path__ = []
     constants = ModuleType("huggingface_hub.constants")
     constants.HF_HUB_CACHE = str(shared_cache)
+    monkeypatch.setitem(__import__("sys").modules, "huggingface_hub", hub_package)
     monkeypatch.setitem(__import__("sys").modules, "huggingface_hub.constants", constants)
 
     module = ModuleType("meikiocr.ocr")
