@@ -981,9 +981,15 @@ class HayaiOCREngine:
         use_v1 = self._bool_value(config, 'use_v1', False)
         use_v2 = self._bool_value(config, 'use_v2', False)
         use_v25 = self._bool_value(config, 'use_v25', False)
+        use_onnx = self._bool_value(config, 'use_onnx', False)
         if sum((use_v1, use_v2, use_v25)) > 1:
             logger.warning('Hayai OCR model switches use_v1, use_v2, and use_v25 are mutually exclusive.')
             return
+        if use_onnx and (use_v1 or use_v2 or use_v25):
+            logger.warning('Hayai OCR use_onnx=True only applies to v2.7 Supernova; disable use_v1, use_v2, and use_v25.')
+            return
+        if use_onnx:
+            backend = 'onnx'
         if backend == 'onnx' and (use_v1 or use_v2 or use_v25):
             logger.warning('Hayai OCR ONNX backend only supports v2.7 Supernova; disable use_v1, use_v2, and use_v25.')
             return
