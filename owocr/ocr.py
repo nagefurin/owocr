@@ -1050,6 +1050,24 @@ class HayaiOCREngine:
             onnx_precision = self._optional_string(config, 'onnx_precision') or 'int8'
             onnx_repo = self._optional_string(config, 'onnx_repo') or 'JustANormalTinkerer/hayai-ocr-v2.7-supernova-onnx'
             onnx_model_path = self._optional_string(config, 'onnx_model_path')
+            if onnx_model_path:
+                onnx_model_path = os.path.expandvars(os.path.expanduser(onnx_model_path))
+            else:
+                # Download the complete repository once so every precision is available
+                # locally. Hayai's default loader filters the download to only the
+                # currently selected precision, so pass the full snapshot as a local path.
+                try:
+                    from huggingface_hub import snapshot_download
+
+                    logger.info(
+                        f'Downloading the complete Hayai OCR ONNX repository from {onnx_repo} '
+                        '(all precision variants)...'
+                    )
+                    onnx_model_path = str(snapshot_download(repo_id=onnx_repo))
+                except Exception as e:
+                    logger.warning(f'Failed to download the Hayai OCR ONNX repository: {e}')
+                    return
+
             onnx_threads = config.get('onnx_threads')
             if not isinstance(onnx_threads, int) or onnx_threads <= 0:
                 onnx_threads = None
@@ -1057,10 +1075,9 @@ class HayaiOCREngine:
             kwargs.update({
                 'onnx_precision': onnx_precision,
                 'onnx_repo': onnx_repo,
+                'onnx_model_path': onnx_model_path,
                 'max_num_patches': max_num_patches,
             })
-            if onnx_model_path:
-                kwargs['onnx_model_path'] = os.path.expandvars(os.path.expanduser(onnx_model_path))
             if onnx_threads:
                 kwargs['onnx_threads'] = onnx_threads
         else:
