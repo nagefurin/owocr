@@ -33,6 +33,8 @@ try:
 except:
     optimized_png_encode = False
 
+SUPPORTED_IMAGE_EXTENSIONS = ('.png', '.jpg', '.jpeg', '.bmp', '.gif', '.webp', '.avif', '.jxl')
+
 silenced_modules = []
 manga_ocr_model = None
 
