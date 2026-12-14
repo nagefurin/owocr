@@ -1009,6 +1009,10 @@ class HayaiOCREngine:
             if legacy_model_path and not self._optional_string(config, 'hayaisupernova_path'):
                 model_path = legacy_model_path
 
+        # Hayai's LiteRT exports are currently for the legacy v2 checkpoint.
+        if backend == 'litert' and not use_v2:
+            model_path = hayaiv2_path
+
         force_cpu = self._bool_value(config, 'force_cpu', False)
         max_num_patches = config.get('max_num_patches')
         if not isinstance(max_num_patches, (int, str)) or (isinstance(max_num_patches, int) and max_num_patches <= 0):
