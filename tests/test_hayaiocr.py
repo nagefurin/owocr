@@ -84,7 +84,7 @@ def test_hayai_onnx_backend_uses_v27_export(monkeypatch, tmp_path):
     exports.mkdir()
 
     engine = HayaiOCREngine(config={
-        'backend': 'onnx',
+        'use_onnx': True,
         'onnx_precision': 'fp16',
         'onnx_model_path': str(exports),
         'onnx_threads': 4,
@@ -118,7 +118,7 @@ def test_hayai_onnx_backend_downloads_full_repository(monkeypatch, tmp_path):
     monkeypatch.setitem(sys.modules, 'huggingface_hub', fake_hub)
 
     engine = HayaiOCREngine(config={
-        'backend': 'onnx',
+        'use_onnx': True,
         'onnx_precision': 'int4',
         'onnx_model_path': 'JustANormalTinkerer/hayai-ocr-v2.7-supernova-onnx',
         'force_cpu': True,
@@ -147,7 +147,7 @@ def test_hayai_onnx_backend_defaults_to_int8_and_downloads_all_precisions(monkey
     fake_hub.snapshot_download = fake_snapshot_download
     monkeypatch.setitem(sys.modules, 'huggingface_hub', fake_hub)
 
-    engine = HayaiOCREngine(config={'backend': 'onnx'})
+    engine = HayaiOCREngine(config={'use_onnx': True})
 
     assert engine.available is True
     assert calls == {'repo_id': 'JustANormalTinkerer/hayai-ocr-v2.7-supernova-onnx'}
@@ -198,7 +198,7 @@ def test_hayai_use_onnx_switch_rejects_legacy_models(monkeypatch):
 def test_hayai_onnx_backend_rejects_legacy_model_switches(monkeypatch):
     FakeHayaiOcr = make_fake_hayai(monkeypatch)
 
-    engine = HayaiOCREngine(config={'backend': 'onnx', 'use_v25': True})
+    engine = HayaiOCREngine(config={'use_onnx': True, 'use_v25': True})
 
     assert engine.available is False
     assert FakeHayaiOcr.last_kwargs is None
@@ -210,7 +210,7 @@ def test_hayai_litert_quant_selects_local_variant(monkeypatch, tmp_path):
     exports.mkdir()
 
     HayaiOCREngine(config={
-        'backend': 'litert',
+        'use_litert': True,
         'litert_quant': 'wi8',
         'litert_model_path': str(exports),
     })
@@ -219,13 +219,74 @@ def test_hayai_litert_quant_selects_local_variant(monkeypatch, tmp_path):
     assert FakeHayaiOcr.last_kwargs['litert_model_path'] == str(exports / 'wi8_afp32')
 
 
+def test_hayai_litert_switch_selects_v2_automatically(monkeypatch, tmp_path):
+    FakeHayaiOcr = make_fake_hayai(monkeypatch)
+    exports = tmp_path / 'litert_exports'
+    exports.mkdir()
+
+    engine = HayaiOCREngine(config={
+        'use_litert': True,
+        'hayaiv2_path': 'local/v2',
+        'litert_model_path': str(exports),
+    })
+
+    assert engine.available is True
+    assert FakeHayaiOcr.last_kwargs['backend'] == 'litert'
+    assert FakeHayaiOcr.last_kwargs['pretrained_model_name_or_path'] == 'local/v2'
+    assert FakeHayaiOcr.last_kwargs['use_v2'] is True
+
+
+def test_hayai_legacy_backend_onnx_is_migrated(monkeypatch, tmp_path):
+    FakeHayaiOcr = make_fake_hayai(monkeypatch)
+    snapshot = tmp_path / 'legacy-onnx-snapshot'
+    snapshot.mkdir()
+    fake_hub = ModuleType('huggingface_hub')
+    fake_hub.snapshot_download = lambda **kwargs: str(snapshot)
+    monkeypatch.setitem(sys.modules, 'huggingface_hub', fake_hub)
+
+    engine = HayaiOCREngine(config={'backend': 'onnx'})
+
+    assert engine.available is True
+    assert FakeHayaiOcr.last_kwargs['backend'] == 'onnx'
+
+
+def test_hayai_legacy_backend_litert_is_migrated(monkeypatch):
+    FakeHayaiOcr = make_fake_hayai(monkeypatch)
+
+    engine = HayaiOCREngine(config={'backend': 'litert'})
+
+    assert engine.available is True
+    assert FakeHayaiOcr.last_kwargs['backend'] == 'litert'
+    assert FakeHayaiOcr.last_kwargs['use_v2'] is True
+
+
+def test_hayai_runtime_switches_cannot_both_be_enabled(monkeypatch):
+    FakeHayaiOcr = make_fake_hayai(monkeypatch)
+
+    engine = HayaiOCREngine(config={'use_onnx': True, 'use_litert': True})
+
+    assert engine.available is False
+    assert FakeHayaiOcr.last_kwargs is None
+
+
+def test_hayai_litert_rejects_nova_and_v1(monkeypatch):
+    FakeHayaiOcr = make_fake_hayai(monkeypatch)
+
+    nova_engine = HayaiOCREngine(config={'use_litert': True, 'use_v25': True})
+    assert nova_engine.available is False
+
+    v1_engine = HayaiOCREngine(config={'use_litert': True, 'use_v1': True})
+    assert v1_engine.available is False
+    assert FakeHayaiOcr.last_kwargs is None
+
+
 def test_hayai_litert_float_selects_none_folder(monkeypatch, tmp_path):
     FakeHayaiOcr = make_fake_hayai(monkeypatch)
     exports = tmp_path / 'litert_exports'
     exports.mkdir()
 
     HayaiOCREngine(config={
-        'backend': 'litert',
+        'use_litert': True,
         'litert_quant': 'float',
         'litert_model_path': str(exports),
     })
