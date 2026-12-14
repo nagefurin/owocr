@@ -3005,14 +3005,31 @@ MEIKIOCR_MODEL_FILES = {
 }
 
 
-def _find_meikiocr_model_file(model_root, repo_id, filename):
-    """Find a MeikiOCR ONNX file in a flat model directory or HF snapshot cache."""
+def _meikiocr_default_hub_cache_dir():
+    try:
+        from huggingface_hub.constants import HF_HUB_CACHE
+        return Path(HF_HUB_CACHE)
+    except (ImportError, AttributeError):
+        return None
+
+
+def _find_meikiocr_model_file(model_root, repo_id, filename, additional_cache_roots=()):
+    """Find a MeikiOCR ONNX file in a flat folder or an HF snapshot cache."""
     direct_path = model_root / filename
     if direct_path.is_file():
         return direct_path
 
     repo_cache_name = f'models--{repo_id.replace("/", "--")}'
-    for hub_root in (model_root / 'hub', model_root):
+    hub_roots = [model_root / 'hub', model_root, *additional_cache_roots]
+    seen_roots = set()
+    for hub_root in hub_roots:
+        try:
+            resolved_root = hub_root.resolve()
+        except OSError:
+            resolved_root = hub_root
+        if resolved_root in seen_roots:
+            continue
+        seen_roots.add(resolved_root)
         snapshots_dir = hub_root / repo_cache_name / 'snapshots'
         if not snapshots_dir.is_dir():
             continue
@@ -3052,12 +3069,16 @@ def _patch_meikiocr_model_loader(meikiocr_module, model_root):
     """Honor meikiocr_path for both local ONNX files and its Hugging Face cache."""
     local_models = {}
     direct_models = {}
+    default_cache_dir = _meikiocr_default_hub_cache_dir()
+    extra_cache_roots = (default_cache_dir,) if default_cache_dir else ()
     for repo_id, filenames in MEIKIOCR_MODEL_FILES.items():
         for filename in filenames:
             key = (repo_id, filename)
             direct_path = model_root / filename
             direct_models[key] = direct_path if direct_path.is_file() else None
-            local_models[key] = _find_meikiocr_model_file(model_root, repo_id, filename)
+            local_models[key] = _find_meikiocr_model_file(
+                model_root, repo_id, filename, additional_cache_roots=extra_cache_roots
+            )
 
     direct_found = [path for path in direct_models.values() if path is not None]
     direct_missing = [filename for (repo_id, filename), path in direct_models.items() if path is None]
@@ -3089,8 +3110,17 @@ def _patch_meikiocr_model_loader(meikiocr_module, model_root):
     original_hf_hub_download = meikiocr_module.hf_hub_download
 
     def download_from_configured_cache(*args, **kwargs):
-        # hf_hub_download reads its own HF_HUB_CACHE constant; setting HF_HOME
-        # after another engine imported huggingface_hub does not reliably move it.
+        # Reuse an existing shared cache first to avoid downloading duplicate files.
+        # If that misses, make the configured MeikiOCR cache the download destination.
+        if default_cache_dir:
+            try:
+                shared_kwargs = dict(kwargs)
+                shared_kwargs['cache_dir'] = str(default_cache_dir)
+                shared_kwargs['local_files_only'] = True
+                return original_hf_hub_download(*args, **shared_kwargs)
+            except Exception:
+                pass
+
         kwargs['cache_dir'] = str(cache_dir)
         return original_hf_hub_download(*args, **kwargs)
 
