@@ -8,6 +8,11 @@ import importlib.resources
 from .ocr import *
 from .config import Config
 
+
+def _create_config_parser():
+    """Create a parser that preserves literal percent-based Windows paths."""
+    return configparser.ConfigParser(interpolation=None)
+
 if sys.platform == 'win32':
     import ctypes
 
@@ -951,7 +956,7 @@ class ConfigGUI:
             return
 
         try:
-            self.config = configparser.ConfigParser(interpolation=None)
+            self.config = _create_config_parser()
             self.config.read(self.config_path, encoding='utf-8')
 
             if 'general' in self.config:
@@ -1175,7 +1180,7 @@ class ConfigGUI:
             if not os.path.exists(config_dir):
                 os.makedirs(config_dir)
 
-            config = configparser.ConfigParser()
+            config = _create_config_parser()
             config['general'] = {}
 
             for option in self.widgets:
