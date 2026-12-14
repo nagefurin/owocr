@@ -85,6 +85,44 @@ def test_meikiocr_configured_path_sets_explicit_hub_cache(tmp_path):
     assert calls[0]["cache_dir"] == str(tmp_path / "hub")
 
 
+
+def test_meikiocr_reuses_shared_hub_cache_before_downloading(monkeypatch, tmp_path):
+    shared_cache = tmp_path / "shared-hub"
+    snapshot = shared_cache / "models--rtr46--meiki.text.detect.v0" / "snapshots" / "abc123"
+    snapshot.mkdir(parents=True)
+    filename = "meiki.text.detect.v0.1.960x544.onnx"
+    cached_model = snapshot / filename
+    cached_model.write_bytes(b"cached model")
+
+    constants = ModuleType("huggingface_hub.constants")
+    constants.HF_HUB_CACHE = str(shared_cache)
+    monkeypatch.setitem(__import__("sys").modules, "huggingface_hub.constants", constants)
+
+    module = ModuleType("meikiocr.ocr")
+    calls = []
+
+    def fake_hub_download(*args, **kwargs):
+        calls.append(kwargs)
+        if kwargs.get("cache_dir") == str(shared_cache):
+            return str(cached_model)
+        return "downloaded-model.onnx"
+
+    module.hf_hub_download = fake_hub_download
+    module._get_model_path = lambda repo_id, filename: module.hf_hub_download(
+        repo_id=repo_id, filename=filename, local_files_only=True
+    )
+
+    restore = _patch_meikiocr_model_loader(module, tmp_path)
+    try:
+        result = module._get_model_path("rtr46/meiki.text.detect.v0", filename)
+    finally:
+        restore()
+
+    assert result == str(cached_model)
+    assert calls[0]["cache_dir"] == str(shared_cache)
+    assert calls[0]["local_files_only"] is True
+
+
 def test_meikiocr_accepts_hub_cache_directory_directly(tmp_path):
     (tmp_path / "models--rtr46--meiki.text.detect.v0").mkdir()
     assert _meikiocr_hub_cache_dir(tmp_path) == tmp_path
