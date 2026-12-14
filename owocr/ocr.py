@@ -969,33 +969,56 @@ class HayaiOCREngine:
         if not self._import_dependencies():
             return
 
-        backend = str(config.get('backend', 'torch')).strip().lower()
-        if backend in ('tflite', 'lite_rt'):
-            backend = 'litert'
-        elif backend in ('ort', 'onnxruntime'):
-            backend = 'onnx'
-        if backend not in ('torch', 'onnx', 'litert'):
-            logger.warning(f'Unknown Hayai OCR backend "{backend}". Use "torch", "onnx", or "litert".')
-            return
-
         use_v1 = self._bool_value(config, 'use_v1', False)
         use_v2 = self._bool_value(config, 'use_v2', False)
         use_v25 = self._bool_value(config, 'use_v25', False)
         use_onnx = self._bool_value(config, 'use_onnx', False)
+        use_litert = self._bool_value(config, 'use_litert', False)
+
+        # Migrate old configs that only have the generic backend key.
+        # New per-model switches take priority whenever either is present.
+        legacy_backend = str(config.get('backend', '')).strip().lower()
+        if legacy_backend and 'use_onnx' not in config and 'use_litert' not in config:
+            if legacy_backend in ('ort', 'onnxruntime'):
+                legacy_backend = 'onnx'
+            elif legacy_backend in ('tflite', 'lite_rt'):
+                legacy_backend = 'litert'
+
+            logger.warning(
+                f'Hayai OCR "backend = {legacy_backend}" is deprecated; use the model-specific '
+                'use_onnx or use_litert setting instead.'
+            )
+            if legacy_backend == 'onnx':
+                use_onnx = True
+            elif legacy_backend == 'litert':
+                use_litert = True
+            elif legacy_backend not in ('torch', 'pytorch'):
+                logger.warning(f'Unknown legacy Hayai OCR backend "{legacy_backend}".')
+                return
+        elif legacy_backend:
+            logger.warning(
+                'Hayai OCR setting "backend" is deprecated and ignored; use use_onnx for Supernova '
+                'or use_litert for Hayai v2.'
+            )
+
+        if use_onnx and use_litert:
+            logger.warning('Hayai OCR use_onnx and use_litert cannot both be enabled.')
+            return
+        if use_litert and (use_v1 or use_v25):
+            logger.warning('Hayai OCR LiteRT only supports the older v2 model; disable use_v1 and use_v25.')
+            return
+        if use_litert:
+            # Selecting LiteRT also selects the v2 checkpoint, so no second switch is needed.
+            use_v2 = True
+
         if sum((use_v1, use_v2, use_v25)) > 1:
             logger.warning('Hayai OCR model switches use_v1, use_v2, and use_v25 are mutually exclusive.')
             return
         if use_onnx and (use_v1 or use_v2 or use_v25):
             logger.warning('Hayai OCR use_onnx=True only applies to v2.7 Supernova; disable use_v1, use_v2, and use_v25.')
             return
-        if use_onnx:
-            backend = 'onnx'
-        if backend == 'onnx' and (use_v1 or use_v2 or use_v25):
-            logger.warning('Hayai OCR ONNX backend only supports v2.7 Supernova; disable use_v1, use_v2, and use_v25.')
-            return
-        if backend == 'litert' and (use_v1 or use_v25):
-            logger.warning('Hayai OCR LiteRT backend only supports the older v2 model; disable use_v1 and use_v25.')
-            return
+
+        backend = 'onnx' if use_onnx else ('litert' if use_litert else 'torch')
 
         legacy_model_path = self._optional_string(config, 'pretrained_model_name_or_path')
         hayaisupernova_path = self._optional_string(config, 'hayaisupernova_path') or 'JustANormalTinkerer/hayai-ocr-v2.7-supernova'
