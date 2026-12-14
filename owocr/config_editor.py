@@ -329,6 +329,11 @@ class ConfigGUI:
                 ('decoder', 'dropdown', 'Decoder precision', ['fp32', 'fp16']),
                 ('force_cpu', 'bool', 'Force CPU usage', False),
             ],
+            'charspot': [
+                ('model', 'dropdown', 'CharSpot model (Small = more accurate; Nano = smaller and faster)', ['small', 'nano']),
+                ('charspot_path', 'str', 'Root folder for CharSpot models (separate small/ and nano/ folders; blank = app cache)', ''),
+                ('threads', 'int', 'ONNX Runtime CPU threads (0 = automatic)', 0),
+            ],
             'meikiocr': [
                 ('meikiocr_path', 'str', 'MeikiOCR local ONNX model directory or dedicated Hugging Face cache root (blank = default)', ''),
             ],
