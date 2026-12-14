@@ -31,9 +31,18 @@ def test_hayai_engine_multiline(monkeypatch):
 
     assert ok is True
     assert result == ['上の行', '\\n', '下の行']
-    assert FakeHayaiOcr.last_kwargs['pretrained_model_name_or_path'] == 'JustANormalTinkerer/hayai-ocr-v2.5-nova'
+    assert FakeHayaiOcr.last_kwargs['pretrained_model_name_or_path'] == 'JustANormalTinkerer/hayai-ocr-v2.7-supernova'
     assert 'use_v2' not in FakeHayaiOcr.last_kwargs
     assert FakeHayaiOcr.last_kwargs['force_cpu'] is True
+
+
+def test_hayai_engine_uses_v25_path(monkeypatch):
+    FakeHayaiOcr = make_fake_hayai(monkeypatch)
+
+    HayaiOCREngine(config={'use_v25': True, 'hayainova_path': 'local/v25', 'compile': False})
+
+    assert FakeHayaiOcr.last_kwargs['pretrained_model_name_or_path'] == 'local/v25'
+    assert FakeHayaiOcr.last_kwargs['use_v25'] is True
 
 
 def test_hayai_engine_uses_v2_path(monkeypatch):
@@ -68,6 +77,40 @@ def test_hayai_engine_rejects_unknown_backend(monkeypatch):
     engine = HayaiOCREngine(config={'backend': 'unknown'})
     assert engine.available is False
     assert FakeHayaiOcr.last_kwargs is None
+
+def test_hayai_onnx_backend_uses_v27_export(monkeypatch, tmp_path):
+    FakeHayaiOcr = make_fake_hayai(monkeypatch)
+    exports = tmp_path / 'hayai_onnx'
+    exports.mkdir()
+
+    engine = HayaiOCREngine(config={
+        'backend': 'onnx',
+        'onnx_precision': 'fp16',
+        'onnx_repo': 'local/hayai-onnx-repo',
+        'onnx_model_path': str(exports),
+        'onnx_threads': 4,
+        'force_cpu': True,
+        'compile': False,
+    })
+
+    assert engine.available is True
+    assert FakeHayaiOcr.last_kwargs['backend'] == 'onnx'
+    assert FakeHayaiOcr.last_kwargs['onnx_precision'] == 'fp16'
+    assert FakeHayaiOcr.last_kwargs['onnx_repo'] == 'local/hayai-onnx-repo'
+    assert FakeHayaiOcr.last_kwargs['onnx_model_path'] == str(exports)
+    assert FakeHayaiOcr.last_kwargs['onnx_threads'] == 4
+    assert FakeHayaiOcr.last_kwargs['force_cpu'] is True
+    assert 'pretrained_model_name_or_path' not in FakeHayaiOcr.last_kwargs
+
+
+def test_hayai_onnx_backend_rejects_legacy_model_switches(monkeypatch):
+    FakeHayaiOcr = make_fake_hayai(monkeypatch)
+
+    engine = HayaiOCREngine(config={'backend': 'onnx', 'use_v25': True})
+
+    assert engine.available is False
+    assert FakeHayaiOcr.last_kwargs is None
+
 
 def test_hayai_litert_quant_selects_local_variant(monkeypatch, tmp_path):
     FakeHayaiOcr = make_fake_hayai(monkeypatch)

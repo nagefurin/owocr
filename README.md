@@ -98,7 +98,7 @@ Then launch owocr with: `PYNPUT_BACKEND_KEYBOARD=uinput owocr -r screencapture` 
 - [NDLOCR-Lite](https://github.com/ndl-lab/ndlocr-lite) - An engine from the Japanese National Diet Library's Lab, mostly suited to documents and book scans. → Terminal: install with `pip install "owocr[ndlocrlite]"`, Key: `h`
 - [Manga OCR](https://github.com/kha-white/manga-ocr) (with optional [comic-text-detector](https://github.com/dmMaze/comic-text-detector) as segmenter) → Terminal: install with `pip install "owocr[mangaocr]"`, keys: `m` (regular, ideal for small text areas), `n` (segmented, ideal for manga panels/larger images with multiple text areas)
 - [Manga OCR CPT-flex](https://github.com/muscgab/manga-ocr-CPT) → Terminal: install with `pip install "owocr[mangaocrcpt]"`, key: `c`. Recognizes cropped Japanese text regions; it does not detect text boxes or return coordinates.
-- [Hayai OCR](https://github.com/NopeNopeGuy/hayai-ocr) → Terminal: install with `pip install "owocr[hayaiocr]"`, key: `y`. Hayai OCR v2.5-nova is the default model. It supports Japanese, Chinese, and Korean manga-style text and can recognize multiple lines in one pass. For the LiteRT backend, install `pip install "owocr[hayaiocr-litert]"`.
+- [Hayai OCR](https://github.com/NopeNopeGuy/hayai-ocr) → Terminal: install with `pip install "owocr[hayaiocr]"`, key: `y`. Hayai OCR v2.7 Supernova is the default model for cropped Japanese, Chinese, Korean, and English text regions, including multi-line manga crops. For ONNX Runtime, install `pip install "owocr[hayaiocr-onnx]"` (CPU) or `pip install "owocr[hayaiocr-onnx-gpu]"` (NVIDIA GPU). LiteRT remains available for the older v2 model.
 - WinRT OCR: **Windows 10/11 only** - It can also be used by installing winocr on a Windows virtual machine and running the server there (`winocr_serve`) and specifying the IP address of the Windows VM/machine in the config file. → Terminal: install with `pip install "owocr[winocr]"`, key: `w`
 - [EasyOCR](https://github.com/JaidedAI/EasyOCR) → Terminal: install with `pip install "owocr[easyocr]"`, key: `e`
 - [RapidOCR](https://github.com/RapidAI/RapidOCR) → Terminal: install with `pip install "owocr[rapidocr]"`, key: `r`
@@ -143,37 +143,46 @@ Hayai OCR is loaded lazily, so installing plain `owocr` does not add the PyTorch
 
     pip install "owocr[hayaiocr]"
 
-For the LiteRT backend:
+For the ONNX Runtime backend:
+
+    pip install "owocr[hayaiocr-onnx]"       # CPU
+    pip install "owocr[hayaiocr-onnx-gpu]"   # NVIDIA GPU
+
+For the older LiteRT backend:
 
     pip install "owocr[hayaiocr-litert]"
 
-The adapter exposes one `Hayai OCR` engine (key: `y`) rather than separate engines for each Hayai model. In `[hayaiocr]` configuration, `hayainova_path`, `hayaiv2_path`, and `hayaiv1_path` select the v2.5-nova, v2, and legacy v1 model repositories/paths respectively. `use_v2 = True` switches to the previous v2 checkpoint, while `use_v1 = True` switches to the legacy v1 model. Hayai's current API documents these model switches, Torch quantization, and the LiteRT backend. citeturn537899search0
+The adapter exposes one `Hayai OCR` engine (key: `y`). It defaults to Hayai OCR v2.7 Supernova from `JustANormalTinkerer/hayai-ocr-v2.7-supernova`. In `[hayaiocr]` configuration, `hayaisupernova_path` selects the v2.7 model repository or local model directory. Set `use_v25 = True`, `use_v2 = True`, or `use_v1 = True` to select the older v2.5-nova, v2, or v1 checkpoint instead.
 
-The adapter uses Hayai's Python API and preserves Hayai's multiline result as owocr lines. Hayai does not provide image coordinates through this API, so JSON output and two-pass secondary-engine use are not enabled for this engine.
+Hayai OCR 2.4.0 or newer is required for v2.7 Supernova. The model uses crop-level recognition for Japanese, Chinese, Korean, and English; it is intended for cropped dialogue, narration, and sound-effect regions. Run a text/bubble detector first for full comic pages. Hayai can return multiple lines in one pass, but does not provide image coordinates through this API, so OwOCR JSON output and two-pass secondary-engine use are not enabled for this engine.
 
-For local LiteRT exports, set `litert_model_path` to the `litert_exports` parent directory. The OwOCR `litert_quant` setting selects the variant: `float` uses the `none` folder, `wi8` uses `wi8_afp32`, and `wi4` uses `wi4`. For example:
+The default Torch backend downloads the v2.7 Supernova checkpoint directly. Its adaptive patch selection defaults to `auto`; leave `max_num_patches = 0` to use that model default. The model card recommends keeping the repetition penalty at 1.0.
+
+For ONNX Runtime, the exported weights are hosted separately in `JustANormalTinkerer/hayai-ocr-v2.7-supernova-onnx`. The default `onnx_precision = int8` downloads the int8 export. Set `onnx_repo` to another compatible export repository or `onnx_model_path` to a local export directory. ONNX is v2.7 Supernova-only.
+
+For the LiteRT backend, the Hayai package currently uses the older v2 model with a fixed 256-patch layout; it does not run v2.7 Supernova. Set `litert_model_path` to the `litert_exports` parent directory. The OwOCR `litert_quant` setting selects the variant: `float` uses the `none` folder, `wi8` uses `wi8_afp32`, and `wi4` uses `wi4`. For example:
 
     [hayaiocr]
     backend = litert
+    use_v2 = True
     litert_quant = wi8
     litert_model_path = C:\Users\yourusername\.config\owocr\hayailitert\litert_exports
     litert_threads = 0
 
-Hayai OCR 2.3.0 is the current PyPI release used by this integration.
-
-Hayai v2/v2.5 uses Google's `google/siglip2-base-patch16-naflex` processor/config in addition to the Hayai checkpoint. By default this dependency is loaded through the Hugging Face cache. To keep it portable, set `siglip2_path` to a local directory containing the SigLIP2 processor/config files. OwOCR redirects Hayai's fixed SigLIP2 repository reference to that directory only while constructing Hayai, so other Hugging Face-backed engines keep their own cache behavior.
+Hayai v2/v2.5 uses Google's `google/siglip2-base-patch16-naflex` processor/config in addition to the Hayai checkpoint. By default this dependency is loaded through the Hugging Face cache. To keep older local models portable, set `siglip2_path` to a local directory containing the SigLIP2 processor/config files. OwOCR redirects Hayai's fixed SigLIP2 repository reference to that directory only while constructing Hayai, so other Hugging Face-backed engines keep their own cache behavior.
 
 For example:
 
     [hayaiocr]
     hayainova_path = C:\Users\yourusername\.config\owocr\hayainova
+    use_v25 = True
     siglip2_path = C:\Users\yourusername\.config\owocr\siglip2
     backend = torch
     compile = False
 
 The local SigLIP2 directory should contain the small processor/config files from `google/siglip2-base-patch16-naflex` (such as `config.json`, `preprocessor_config.json`, and the tokenizer files). The large `model.safetensors` file from the standalone SigLIP2 repository is not required by Hayai because the vision weights are already part of the Hayai checkpoint.
 
-When `hayainova_path` or `hayaiv2_path` points to a local model directory, OwOCR loads Hayai's `configuration_hayai.py` and `modeling_hayai.py` directly from that directory instead of copying them into Transformers' `HF_MODULES_CACHE`. No separate `hayai-modules` cache directory is required for local Hayai models.
+When a local Hayai model directory contains custom code modules named `modeling_hayai*.py` or `configuration_hayai*.py`, OwOCR loads those files directly from that directory instead of copying them into Transformers' `HF_MODULES_CACHE`. No separate `hayai-modules` cache directory is required for local Hayai models.
 
 ### Manga OCR CPT-flex notes
 

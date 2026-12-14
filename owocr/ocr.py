@@ -838,10 +838,8 @@ def _hayai_patch_transformers_local_code(model_path):
     def local_or_remote_loader(class_reference, pretrained_model_name_or_path, *args, **kwargs):
         if isinstance(pretrained_model_name_or_path, (str, os.PathLike)):
             path = Path(os.path.expandvars(os.path.expanduser(str(pretrained_model_name_or_path))))
-            if path.is_dir() and (
-                class_reference.startswith('modeling_hayai.')
-                or class_reference.startswith('configuration_hayai.')
-            ):
+            module_name = class_reference.split('.', 1)[0]
+            if path.is_dir() and module_name.startswith(('modeling_hayai', 'configuration_hayai')):
                 loaded = _hayai_load_local_class(class_reference, path)
                 if loaded is not None:
                     return loaded
@@ -851,7 +849,8 @@ def _hayai_patch_transformers_local_code(model_path):
     def local_or_remote_config_loader(class_reference, pretrained_model_name_or_path, *args, **kwargs):
         if isinstance(pretrained_model_name_or_path, (str, os.PathLike)):
             path = Path(os.path.expandvars(os.path.expanduser(str(pretrained_model_name_or_path))))
-            if path.is_dir() and class_reference.startswith('configuration_hayai.'):
+            module_name = class_reference.split('.', 1)[0]
+            if path.is_dir() and module_name.startswith('configuration_hayai'):
                 loaded = _hayai_load_local_class(class_reference, path)
                 if loaded is not None:
                     return loaded
@@ -970,25 +969,30 @@ class HayaiOCREngine:
         if not self._import_dependencies():
             return
 
-        siglip2_path = self._optional_string(config, 'siglip2_path')
-        if siglip2_path and not _hayai_siglip2_local_path(siglip2_path):
-            logger.warning(f'Configured Hayai SigLIP2 path does not exist or is not a directory: {siglip2_path}. Falling back to Hugging Face.')
-            siglip2_path = None
-
         backend = str(config.get('backend', 'torch')).strip().lower()
         if backend in ('tflite', 'lite_rt'):
             backend = 'litert'
-        if backend not in ('torch', 'litert'):
-            logger.warning(f'Unknown Hayai OCR backend "{backend}". Use "torch" or "litert".')
+        elif backend in ('ort', 'onnxruntime'):
+            backend = 'onnx'
+        if backend not in ('torch', 'onnx', 'litert'):
+            logger.warning(f'Unknown Hayai OCR backend "{backend}". Use "torch", "onnx", or "litert".')
             return
 
         use_v1 = self._bool_value(config, 'use_v1', False)
         use_v2 = self._bool_value(config, 'use_v2', False)
-        if use_v1 and use_v2:
-            logger.warning('Hayai OCR cannot use both use_v1 and use_v2; disable one of them.')
+        use_v25 = self._bool_value(config, 'use_v25', False)
+        if sum((use_v1, use_v2, use_v25)) > 1:
+            logger.warning('Hayai OCR model switches use_v1, use_v2, and use_v25 are mutually exclusive.')
+            return
+        if backend == 'onnx' and (use_v1 or use_v2 or use_v25):
+            logger.warning('Hayai OCR ONNX backend only supports v2.7 Supernova; disable use_v1, use_v2, and use_v25.')
+            return
+        if backend == 'litert' and (use_v1 or use_v25):
+            logger.warning('Hayai OCR LiteRT backend only supports the older v2 model; disable use_v1 and use_v25.')
             return
 
         legacy_model_path = self._optional_string(config, 'pretrained_model_name_or_path')
+        hayaisupernova_path = self._optional_string(config, 'hayaisupernova_path') or 'JustANormalTinkerer/hayai-ocr-v2.7-supernova'
         hayainova_path = self._optional_string(config, 'hayainova_path') or 'JustANormalTinkerer/hayai-ocr-v2.5-nova'
         hayaiv2_path = self._optional_string(config, 'hayaiv2_path') or 'JustANormalTinkerer/hayai-ocr-v2'
         hayaiv1_path = self._optional_string(config, 'hayaiv1_path') or 'JustANormalTinkerer/hayai-ocr'
@@ -997,81 +1001,127 @@ class HayaiOCREngine:
             model_path = hayaiv1_path
         elif use_v2:
             model_path = hayaiv2_path
-        else:
+        elif use_v25:
             model_path = hayainova_path
-            if legacy_model_path and not self._optional_string(config, 'hayainova_path'):
+        else:
+            model_path = hayaisupernova_path
+            # Keep compatibility with older custom configurations that used the generic model-path key.
+            if legacy_model_path and not self._optional_string(config, 'hayaisupernova_path'):
                 model_path = legacy_model_path
 
-        quantize = self._optional_string(config, 'quantize')
-        if quantize and quantize.lower() in ('none', 'off', 'false'):
-            quantize = None
-
-        litert_quant = self._optional_string(config, 'litert_quant') or 'wi4'
-        litert_quant_aliases = {
-            'float': 'none',
-            'none': 'none',
-            'wi8': 'wi8_afp32',
-            'wi8_afp32': 'wi8_afp32',
-            'int8': 'wi8_afp32',
-            'wi4': 'wi4',
-            'int4': 'wi4',
-            'dynamic_wi8': 'dynamic_wi8',
-            'dynamic_int8': 'dynamic_wi8',
-            'dynamic_wi4': 'dynamic_wi4',
-            'dynamic_int4': 'dynamic_wi4',
-        }
-        litert_quant = litert_quant_aliases.get(litert_quant.lower())
-        if litert_quant is None:
-            logger.warning('Unknown Hayai OCR LiteRT quantization. Use "float", "wi8", or "wi4".')
-            return
-
-        litert_model_path = self._optional_string(config, 'litert_model_path')
-        if backend == 'litert' and litert_model_path:
-            litert_model_path = str(Path(litert_model_path) / litert_quant)
-
-        litert_threads = config.get('litert_threads')
-        if not isinstance(litert_threads, int) or litert_threads <= 0:
-            litert_threads = None
-
+        force_cpu = self._bool_value(config, 'force_cpu', False)
         max_num_patches = config.get('max_num_patches')
-        if not isinstance(max_num_patches, int) or max_num_patches <= 0:
+        if not isinstance(max_num_patches, (int, str)) or (isinstance(max_num_patches, int) and max_num_patches <= 0):
             max_num_patches = None
 
-        compile_model = self._bool_value(config, 'compile', False)
-        logger.info(f'Hayai OCR torch.compile = {compile_model}')
-
         kwargs = {
-            'pretrained_model_name_or_path': model_path,
-            'force_cpu': self._bool_value(config, 'force_cpu', False),
+            'force_cpu': force_cpu,
             'backend': backend,
-            'litert_quant': litert_quant,
-            'litert_model_path': litert_model_path,
-            'litert_threads': litert_threads,
-            'compile': compile_model,
-            'max_num_patches': max_num_patches,
         }
 
-        if use_v1:
-            kwargs['use_v1'] = True
-        elif use_v2:
-            kwargs['use_v2'] = True
+        if backend == 'torch':
+            siglip2_path = self._optional_string(config, 'siglip2_path')
+            if siglip2_path and not _hayai_siglip2_local_path(siglip2_path):
+                logger.warning(f'Configured Hayai SigLIP2 path does not exist or is not a directory: {siglip2_path}. Falling back to Hugging Face.')
+                siglip2_path = None
 
-        if quantize:
-            kwargs['quantize'] = quantize
+            quantize = self._optional_string(config, 'quantize')
+            if quantize and quantize.lower() in ('none', 'off', 'false'):
+                quantize = None
 
+            kwargs.update({
+                'pretrained_model_name_or_path': model_path,
+                'compile': self._bool_value(config, 'compile', False),
+                'max_num_patches': max_num_patches,
+            })
+            if use_v1:
+                kwargs['use_v1'] = True
+            elif use_v2:
+                kwargs['use_v2'] = True
+            elif use_v25:
+                kwargs['use_v25'] = True
+            if quantize:
+                kwargs['quantize'] = quantize
+        elif backend == 'onnx':
+            onnx_precision = self._optional_string(config, 'onnx_precision') or 'int8'
+            onnx_repo = self._optional_string(config, 'onnx_repo') or 'JustANormalTinkerer/hayai-ocr-v2.7-supernova-onnx'
+            onnx_model_path = self._optional_string(config, 'onnx_model_path')
+            onnx_threads = config.get('onnx_threads')
+            if not isinstance(onnx_threads, int) or onnx_threads <= 0:
+                onnx_threads = None
+
+            kwargs.update({
+                'onnx_precision': onnx_precision,
+                'onnx_repo': onnx_repo,
+                'max_num_patches': max_num_patches,
+            })
+            if onnx_model_path:
+                kwargs['onnx_model_path'] = os.path.expandvars(os.path.expanduser(onnx_model_path))
+            if onnx_threads:
+                kwargs['onnx_threads'] = onnx_threads
+        else:
+            litert_quant = self._optional_string(config, 'litert_quant') or 'wi4'
+            litert_quant_aliases = {
+                'float': 'none',
+                'none': 'none',
+                'wi8': 'wi8_afp32',
+                'wi8_afp32': 'wi8_afp32',
+                'int8': 'wi8_afp32',
+                'wi4': 'wi4',
+                'int4': 'wi4',
+                'dynamic_wi8': 'dynamic_wi8',
+                'dynamic_int8': 'dynamic_wi8',
+                'dynamic_wi4': 'dynamic_wi4',
+                'dynamic_int4': 'dynamic_wi4',
+            }
+            litert_quant = litert_quant_aliases.get(litert_quant.lower())
+            if litert_quant is None:
+                logger.warning('Unknown Hayai OCR LiteRT quantization. Use "float", "wi8", or "wi4".')
+                return
+
+            litert_model_path = self._optional_string(config, 'litert_model_path')
+            if litert_model_path:
+                litert_model_path = str(Path(os.path.expandvars(os.path.expanduser(litert_model_path))) / litert_quant)
+
+            litert_threads = config.get('litert_threads')
+            if not isinstance(litert_threads, int) or litert_threads <= 0:
+                litert_threads = None
+
+            kwargs.update({
+                'pretrained_model_name_or_path': model_path,
+                'litert_quant': litert_quant,
+                'litert_model_path': litert_model_path,
+                'litert_threads': litert_threads,
+            })
+            if use_v2:
+                kwargs['use_v2'] = True
+
+        logger.info(f'Initializing Hayai OCR ({backend} backend)')
         try:
-            with _hayai_with_local_siglip2(siglip2_path):
-                model_path_obj = Path(os.path.expandvars(os.path.expanduser(str(model_path))))
-                if model_path_obj.is_dir():
-                    with _hayai_patch_transformers_local_code(model_path_obj):
+            if backend == 'torch':
+                with _hayai_with_local_siglip2(siglip2_path):
+                    model_path_obj = Path(os.path.expandvars(os.path.expanduser(str(model_path))))
+                    if model_path_obj.is_dir():
+                        with _hayai_patch_transformers_local_code(model_path_obj):
+                            self.model = self._hayai_ocr_model(**kwargs)
+                    else:
                         self.model = self._hayai_ocr_model(**kwargs)
-                else:
-                    self.model = self._hayai_ocr_model(**kwargs)
+            else:
+                self.model = self._hayai_ocr_model(**kwargs)
         except Exception as e:
             logger.warning(f'Hayai OCR failed to initialize: {e}')
             return
 
-        model_name = 'v1' if use_v1 else ('v2' if use_v2 else 'v2.5-nova')
+        if backend == 'onnx':
+            model_name = 'v2.7 Supernova'
+        elif use_v1:
+            model_name = 'v1'
+        elif use_v2 or backend == 'litert':
+            model_name = 'v2'
+        elif use_v25:
+            model_name = 'v2.5-nova'
+        else:
+            model_name = 'v2.7 Supernova'
         self.available = True
         logger.info(f'Hayai OCR ready ({model_name}, {backend} backend)')
 

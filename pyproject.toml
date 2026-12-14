@@ -92,11 +92,19 @@ mangaocrcpt = [
 ]
 
 hayaiocr = [
-    "hayai-ocr>=2.3.0"
+    "hayai-ocr>=2.4.0"
 ]
 
 hayaiocr-litert = [
-    "hayai-ocr[litert]>=2.3.0"
+    "hayai-ocr[litert]>=2.4.0"
+]
+
+hayaiocr-onnx = [
+    "hayai-ocr[onnx]>=2.4.0"
+]
+
+hayaiocr-onnx-gpu = [
+    "hayai-ocr[onnx-gpu]>=2.4.0"
 ]
 
 winocr = [
