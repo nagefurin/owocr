@@ -194,12 +194,21 @@ In `[mangaocrcpt]`, set `pretrained_model_name_or_path` to either the Hugging Fa
 
 The engine recognizes a cropped text region and does not perform text detection or produce bounding boxes. Use a separate detector/cropper for full manga panels. The inference package is Apache-2.0. The model weights are distributed separately under CC BY-NC-SA 4.0; commercial use requires separate permission. Model weights are not bundled with the portable executable.
 
+### MeikiOCR model paths
+
+MeikiOCR's upstream loader normally downloads its three ONNX files from Hugging Face. OwOCR's `meikiocr_path` now has two explicit behaviors:
+
+- When the directory contains all three ONNX files directly, OwOCR loads them as local files and does not contact Hugging Face.
+- Otherwise, OwOCR directs MeikiOCR's Hugging Face Hub cache to the configured path. The existing portable layout remains compatible: when `meikiocr_path` is an HF_HOME-style root, cache files live under its `hub` subdirectory. Any missing models are downloaded into that configured cache, not the shared cache used by other engines.
+
+Leave `meikiocr_path` blank to use the normal shared Hugging Face cache. The three files are `meiki.text.detect.v0.1.960x544.onnx`, `meiki.text.rec.v0.960x32.onnx`, and `meiki.text.rec.v0.vertical.32x480.onnx`.
+
 ### Portable local model paths
 
 The following local engines accept configurable model/resource paths in `owocr_config.ini`, which makes moving an OwOCR setup between Windows installs easier:
 - `mangaocr` / `mangaocrs`: `comictextdetector_path`
 - `screenai`: `screenai_path`
 - `oneocr`: `oneocr_path`
-- `meikiocr`: `meikiocr_path` (Hugging Face cache directory)
+- `meikiocr`: `meikiocr_path` (local ONNX model directory or dedicated Hugging Face cache root)
 
 Leave these settings blank to retain the existing default locations.
