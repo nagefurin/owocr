@@ -940,15 +940,16 @@ def _hayai_onnx_missing_files(model_dir):
 def _hayai_onnx_path_is_directory(value, path):
     """Distinguish a directory destination from a Hugging Face owner/repo ID."""
     normalized = str(value).strip()
-    normalized_forward = normalized.replace('\\\\', '/')
+    normalized_forward = normalized.replace("\\", "/")
     return (
         path.is_dir()
         or path.is_absolute()
-        or normalized.startswith(('.', '~', '/', '\\\\'))
-        or '\\\\' in normalized
-        or normalized.endswith('/')
-        or normalized_forward.count('/') > 1
-        or bool(re.match(r'^[A-Za-z]:[\\\\/]', normalized))
+        or normalized.startswith((".", "~", "/", "\\"))
+        or "\\" in normalized
+        or normalized.endswith(("/", "\\"))
+        or normalized_forward.count("/") > 1
+        or (len(normalized) >= 3 and normalized[0].isalpha()
+            and normalized[1] == ":" and normalized[2] in ("\\", "/"))
     )
 
 
