@@ -178,7 +178,6 @@ For example:
     hayainova_path = C:\Users\yourusername\.config\owocr\hayainova
     use_v25 = True
     siglip2_path = C:\Users\yourusername\.config\owocr\siglip2
-    backend = torch
     compile = False
 
 The local SigLIP2 directory should contain the small processor/config files from `google/siglip2-base-patch16-naflex` (such as `config.json`, `preprocessor_config.json`, and the tokenizer files). The large `model.safetensors` file from the standalone SigLIP2 repository is not required by Hayai because the vision weights are already part of the Hayai checkpoint.
