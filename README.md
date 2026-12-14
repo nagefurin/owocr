@@ -98,6 +98,7 @@ Then launch owocr with: `PYNPUT_BACKEND_KEYBOARD=uinput owocr -r screencapture` 
 - [NDLOCR-Lite](https://github.com/ndl-lab/ndlocr-lite) - An engine from the Japanese National Diet Library's Lab, mostly suited to documents and book scans. → Terminal: install with `pip install "owocr[ndlocrlite]"`, Key: `h`
 - [Manga OCR](https://github.com/kha-white/manga-ocr) (with optional [comic-text-detector](https://github.com/dmMaze/comic-text-detector) as segmenter) → Terminal: install with `pip install "owocr[mangaocr]"`, keys: `m` (regular, ideal for small text areas), `n` (segmented, ideal for manga panels/larger images with multiple text areas)
 - [Manga OCR CPT-flex](https://github.com/muscgab/manga-ocr-CPT) → Terminal: install with `pip install "owocr[mangaocrcpt]"`, key: `c`. Recognizes cropped Japanese text regions; it does not detect text boxes or return coordinates.
+- [CharSpot OCR](https://github.com/muscgab/manga-ocr-charspot) → Terminal: install with `pip install "owocr[charspot]"`, key: `x`. Select `model = small` (default, more accurate) or `model = nano` (smaller and faster) in `[charspot]`. It runs through ONNX Runtime on the CPU and returns character-level boxes for cropped Japanese manga text regions; run a text-box detector before using it on a full page.
 - [Hayai OCR](https://github.com/NopeNopeGuy/hayai-ocr) → Terminal: install with `pip install "owocr[hayaiocr]"`, key: `y`. Hayai OCR v2.7 Supernova is the default model for cropped Japanese, Chinese, Korean, and English text regions, including multi-line manga crops. For ONNX Runtime, install `pip install "owocr[hayaiocr-onnx]"` (CPU) or `pip install "owocr[hayaiocr-onnx-gpu]"` (NVIDIA GPU). LiteRT remains available for the older v2 model.
 - WinRT OCR: **Windows 10/11 only** - It can also be used by installing winocr on a Windows virtual machine and running the server there (`winocr_serve`) and specifying the IP address of the Windows VM/machine in the config file. → Terminal: install with `pip install "owocr[winocr]"`, key: `w`
 - [EasyOCR](https://github.com/JaidedAI/EasyOCR) → Terminal: install with `pip install "owocr[easyocr]"`, key: `e`
@@ -127,6 +128,7 @@ This uses code from/references these people/projects:
 - [Manga OCR](https://github.com/kha-white/manga-ocr) for inspiring and being the project owocr was originally derived from
 - [Hayai OCR](https://github.com/NopeNopeGuy/hayai-ocr) for the optional Hayai OCR engine integration (Apache-2.0)
 - [muscgab/manga-ocr-CPT](https://github.com/muscgab/manga-ocr-CPT) for the Manga OCR CPT-flex inference package (Apache-2.0; model weights are separately licensed CC BY-NC-SA 4.0)
+- [muscgab/manga-ocr-charspot](https://github.com/muscgab/manga-ocr-charspot) for the CharSpot inference packages (Apache-2.0; model weights are separately licensed CC BY-NC-SA 4.0)
 - [Mokuro](https://github.com/kha-white/mokuro) for the comic text detector integration code
 - [ocrmac](https://github.com/straussmaximilian/ocrmac) for the Apple Vision framework API
 - [ccylin2000_lipboard_monitor](https://github.com/vaimalaviya1233/ccylin2000_lipboard_monitor) for the Windows clipboard polling code
@@ -136,6 +138,12 @@ This uses code from/references these people/projects:
 - [kamperemu](https://github.com/kamperemu) for the OBS source implementation!
 - [KamWithK](https://github.com/KamWithK) and [Manhhao](https://github.com/Manhhao) for improving the Wayland mss shim to not require python-dbus and for session persistence
 
+
+### CharSpot notes
+
+CharSpot is loaded lazily and uses the authors' ONNX Runtime CPU packages; it does not install or require PyTorch or CUDA. The selected model is downloaded on first OCR use. Small and Nano are kept in separate model folders, and only the selected variant is downloaded. Leave `charspot_path` blank to use OwOCR's dedicated CharSpot Hugging Face cache, or set it to a root folder; the selected model is stored in its `small` or `nano` subfolder. The download includes the upstream license and notice files.
+
+Small is the accuracy-first choice; Nano is much smaller and faster, with a modest accuracy trade-off. Both recognize cropped Japanese manga text boxes and return per-character boxes and confidence scores. They do not detect text boxes on full manga pages, and the authors note weaker results on rough handwriting and horizontal text. The inference code is Apache-2.0; the model weights are CC BY-NC-SA 4.0, so commercial use requires separate permission. Model weights are downloaded at runtime and are not bundled with the portable executable.
 
 ### Hayai OCR notes
 
@@ -211,5 +219,6 @@ The following local engines accept configurable model/resource paths in `owocr_c
 - `oneocr`: `oneocr_path`
 - `meikiocr`: `meikiocr_path` (local ONNX model directory or dedicated Hugging Face cache root)
 - `hayaiocr`: `onnx_model_path` (local ONNX export/download directory for Supernova)
+- `charspot`: `charspot_path` (root directory with separate `small` and `nano` model folders)
 
 Leave these settings blank to retain the existing default locations.
