@@ -1067,7 +1067,7 @@ class HayaiOCREngine:
                 is_huggingface_repo_id = (
                     len(source_parts) == 2
                     and all(part and part not in ('.', '..') for part in source_parts)
-                    and '\\\\' not in expanded_source
+                    and chr(92) not in expanded_source
                     and not expanded_source.startswith(('.', '~', '/'))
                     and ':' not in expanded_source
                 )
