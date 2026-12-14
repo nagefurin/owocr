@@ -1,4 +1,6 @@
 import sys
+
+import pytest
 from types import ModuleType
 from PIL import Image
 
@@ -21,6 +23,19 @@ def make_fake_hayai(monkeypatch):
     fake.HayaiOcr = FakeHayaiOcr
     monkeypatch.setitem(sys.modules, 'hayai_ocr', fake)
     return FakeHayaiOcr
+
+
+def make_complete_hayai_onnx_export(directory):
+    directory.mkdir(parents=True, exist_ok=True)
+    required_files = ['hayai_onnx_config.json', 'pos_embedding.npy', 'tokenizer.json']
+    for precision in ('fp32', 'fp16', 'int8', 'int4'):
+        suffix = '' if precision == 'fp32' else f'_{precision}'
+        required_files.extend((
+            f'hayai_prefill{suffix}.onnx',
+            f'hayai_decode{suffix}.onnx',
+        ))
+    for filename in required_files:
+        (directory / filename).write_bytes(b'test')
 
 
 def test_hayai_engine_multiline(monkeypatch):
@@ -81,7 +96,7 @@ def test_hayai_engine_rejects_unknown_backend(monkeypatch):
 def test_hayai_onnx_backend_uses_v27_export(monkeypatch, tmp_path):
     FakeHayaiOcr = make_fake_hayai(monkeypatch)
     exports = tmp_path / 'hayai_onnx'
-    exports.mkdir()
+    make_complete_hayai_onnx_export(exports)
 
     engine = HayaiOCREngine(config={
         'use_onnx': True,
@@ -100,6 +115,41 @@ def test_hayai_onnx_backend_uses_v27_export(monkeypatch, tmp_path):
     assert FakeHayaiOcr.last_kwargs['onnx_threads'] == 4
     assert FakeHayaiOcr.last_kwargs['force_cpu'] is True
     assert 'pretrained_model_name_or_path' not in FakeHayaiOcr.last_kwargs
+
+
+@pytest.mark.parametrize('directory_exists', [False, True])
+def test_hayai_onnx_backend_downloads_missing_export_into_configured_directory(
+    monkeypatch, tmp_path, directory_exists
+):
+    FakeHayaiOcr = make_fake_hayai(monkeypatch)
+    exports = tmp_path / 'configured_onnx'
+    if directory_exists:
+        exports.mkdir()
+    calls = {}
+
+    fake_hub = ModuleType('huggingface_hub')
+
+    def fake_snapshot_download(**kwargs):
+        calls.update(kwargs)
+        make_complete_hayai_onnx_export(exports)
+        return str(exports)
+
+    fake_hub.snapshot_download = fake_snapshot_download
+    monkeypatch.setitem(sys.modules, 'huggingface_hub', fake_hub)
+
+    engine = HayaiOCREngine(config={
+        'use_onnx': True,
+        'onnx_precision': 'int4',
+        'onnx_model_path': str(exports),
+    })
+
+    assert engine.available is True
+    assert calls == {
+        'repo_id': 'JustANormalTinkerer/hayai-ocr-v2.7-supernova-onnx',
+        'local_dir': str(exports),
+    }
+    assert FakeHayaiOcr.last_kwargs['onnx_model_path'] == str(exports)
+    assert FakeHayaiOcr.last_kwargs['onnx_precision'] == 'int4'
 
 
 def test_hayai_onnx_backend_downloads_full_repository(monkeypatch, tmp_path):
