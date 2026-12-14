@@ -330,6 +330,7 @@ class ConfigGUI:
             'hayaiocr': [
                 # Supernova v2.7
                 ('hayaisupernova_path', 'str', 'Hayai v2.7 Supernova model name or path', 'JustANormalTinkerer/hayai-ocr-v2.7-supernova'),
+                ('use_onnx', 'bool', 'Use ONNX Runtime for Supernova instead of PyTorch', False),
                 ('onnx_model_path', 'str', 'Supernova ONNX source: Hugging Face repo ID or local directory (blank = default repository)', ''),
                 ('onnx_precision', 'dropdown', 'Supernova ONNX precision (all variants cached on first download)', ['int8', 'int4', 'fp16', 'fp32']),
                 ('onnx_threads', 'int', 'ONNX CPU threads (0 = automatic)', 0),
@@ -347,7 +348,7 @@ class ConfigGUI:
                 ('use_v2', 'bool', 'Use the older Hayai v2 model instead of v2.7 Supernova', False),
                 ('use_v1', 'bool', 'Use the legacy Hayai v1 model', False),
                 ('siglip2_path', 'str', 'Local SigLIP2 processor/config directory for older Hayai models (blank = Hugging Face)', ''),
-                ('backend', 'dropdown', 'Inference backend', ['torch', 'onnx', 'litert']),
+                ('backend', 'dropdown', 'Default backend for older models (Supernova uses use_onnx)', ['torch', 'litert']),
                 ('force_cpu', 'bool', 'Force CPU usage where supported', False),
                 ('quantize', 'dropdown', 'Torch quantization', ['', 'int4', 'int8']),
                 ('compile', 'bool', 'Use torch.compile for legacy Torch models', False),
