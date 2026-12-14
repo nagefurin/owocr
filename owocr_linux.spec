@@ -22,6 +22,7 @@ hiddenimports += collect_submodules('manga_ocr_charspot_nano')
 hiddenimports += collect_submodules('pystrayfix')
 hiddenimports += collect_submodules('desktop_notifier')
 hiddenimports += collect_submodules('PIL')
+hiddenimports += ['pillow_jxl']
 
 a = Analysis(
     ['owocr/__main__.py'],
