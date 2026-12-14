@@ -3240,10 +3240,10 @@ class CharSpotOCREngine:
     capabilities = EngineCapabilities(
         symbols=True,
         symbol_bounding_boxes=True,
-        words=True,
-        word_bounding_boxes=True,
-        lines=True,
-        line_bounding_boxes=True,
+        words=False,
+        word_bounding_boxes=False,
+        lines=False,
+        line_bounding_boxes=False,
         paragraphs=False,
         paragraph_bounding_boxes=False
     )
