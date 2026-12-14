@@ -3,7 +3,7 @@ from owocr.config_editor import _create_config_parser
 
 def test_config_parser_preserves_percent_environment_variables(tmp_path):
     path = tmp_path / "owocr_config.ini"
-    configured_path = '"%USERPROFILE%\\\\Pictures\\\\OCR"'
+    configured_path = r'"%USERPROFILE%\Pictures\OCR"'
 
     config = _create_config_parser()
     config["hayaiocr"] = {"onnx_model_path": configured_path}
