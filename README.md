@@ -156,18 +156,19 @@ The adapter exposes one `Hayai OCR` engine (key: `y`). It defaults to Hayai OCR 
 
 Hayai OCR 2.4.0 or newer is required for v2.7 Supernova. The model uses crop-level recognition for Japanese, Chinese, Korean, and English; it is intended for cropped dialogue, narration, and sound-effect regions. Run a text/bubble detector first for full comic pages. Hayai can return multiple lines in one pass, but does not provide image coordinates through this API, so OwOCR JSON output and two-pass secondary-engine use are not enabled for this engine.
 
-The default backend for v2.7 Supernova is PyTorch. Set `use_onnx = True` in the `[hayaiocr]` section to use ONNX Runtime instead; `use_onnx = False` (the default) keeps PyTorch. ONNX is only supported for Supernova, not the older v2.5, v2, or v1 checkpoints. The older `backend = onnx` setting remains accepted for existing configurations. Its adaptive patch selection defaults to `auto`; leave `max_num_patches = 0` to use that model default. The model card recommends keeping the repetition penalty at 1.0.
+The default backend for v2.7 Supernova is PyTorch. Set `use_onnx = True` in the `[hayaiocr]` section to use ONNX Runtime instead; `use_onnx = False` (the default) keeps PyTorch. ONNX is only supported for Supernova, not the older v2.5, v2, or v1 checkpoints. The generic `backend` setting is deprecated; old `backend = onnx` configurations are still recognized when neither model-specific switch is present. Its adaptive patch selection defaults to `auto`; leave `max_num_patches = 0` to use that model default. The model card recommends keeping the repetition penalty at 1.0.
 
 When `use_onnx = True`, the exported weights are hosted separately in `JustANormalTinkerer/hayai-ocr-v2.7-supernova-onnx`. On first initialization, OwOCR downloads the **complete ONNX repository** (all available precision variants: `int8`, `int4`, `fp16`, and `fp32`) into the Hugging Face cache. The default `onnx_precision = int8` selects the INT8 files for inference; you can change this setting later and switch precision without downloading another model variant. The first download is larger because it includes every precision. The single `onnx_model_path` setting accepts either a Hugging Face repository ID (which OwOCR downloads in full) or an existing local ONNX export directory (which is used directly). Leave it blank to use the default repository. ONNX is v2.7 Supernova-only.
 
-For the LiteRT backend, the Hayai package currently uses the older v2 model with a fixed 256-patch layout; it does not run v2.7 Supernova. Set `litert_model_path` to the `litert_exports` parent directory. The OwOCR `litert_quant` setting selects the variant: `float` uses the `none` folder, `wi8` uses `wi8_afp32`, and `wi4` uses `wi4`. For example:
+LiteRT is available for the older Hayai v2 model, not v2.7 Supernova or v2.5 Nova. Set `use_litert = True` to select LiteRT; it automatically selects the v2 checkpoint, so you do not also need to set `use_v2 = True`. Set `litert_model_path` to the `litert_exports` parent directory. The OwOCR `litert_quant` setting selects the variant: `float` uses the `none` folder, `wi8` uses `wi8_afp32`, and `wi4` uses `wi4`. For example:
 
     [hayaiocr]
-    backend = litert
-    use_v2 = True
+    use_litert = True
     litert_quant = wi8
     litert_model_path = C:\Users\yourusername\.config\owocr\hayailitert\litert_exports
     litert_threads = 0
+
+The generic `backend` setting is deprecated. Old `backend = litert` configurations are still recognized when neither `use_onnx` nor `use_litert` is present.
 
 Hayai v2/v2.5 uses Google's `google/siglip2-base-patch16-naflex` processor/config in addition to the Hayai checkpoint. By default this dependency is loaded through the Hugging Face cache. To keep older local models portable, set `siglip2_path` to a local directory containing the SigLIP2 processor/config files. OwOCR redirects Hayai's fixed SigLIP2 repository reference to that directory only while constructing Hayai, so other Hugging Face-backed engines keep their own cache behavior.
 
