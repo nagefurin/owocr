@@ -86,7 +86,6 @@ def test_hayai_onnx_backend_uses_v27_export(monkeypatch, tmp_path):
     engine = HayaiOCREngine(config={
         'backend': 'onnx',
         'onnx_precision': 'fp16',
-        'onnx_repo': 'local/hayai-onnx-repo',
         'onnx_model_path': str(exports),
         'onnx_threads': 4,
         'force_cpu': True,
@@ -96,8 +95,8 @@ def test_hayai_onnx_backend_uses_v27_export(monkeypatch, tmp_path):
     assert engine.available is True
     assert FakeHayaiOcr.last_kwargs['backend'] == 'onnx'
     assert FakeHayaiOcr.last_kwargs['onnx_precision'] == 'fp16'
-    assert FakeHayaiOcr.last_kwargs['onnx_repo'] == 'local/hayai-onnx-repo'
     assert FakeHayaiOcr.last_kwargs['onnx_model_path'] == str(exports)
+    assert 'onnx_repo' not in FakeHayaiOcr.last_kwargs
     assert FakeHayaiOcr.last_kwargs['onnx_threads'] == 4
     assert FakeHayaiOcr.last_kwargs['force_cpu'] is True
     assert 'pretrained_model_name_or_path' not in FakeHayaiOcr.last_kwargs
@@ -121,7 +120,7 @@ def test_hayai_onnx_backend_downloads_full_repository(monkeypatch, tmp_path):
     engine = HayaiOCREngine(config={
         'backend': 'onnx',
         'onnx_precision': 'int4',
-        'onnx_repo': 'JustANormalTinkerer/hayai-ocr-v2.7-supernova-onnx',
+        'onnx_model_path': 'JustANormalTinkerer/hayai-ocr-v2.7-supernova-onnx',
         'force_cpu': True,
     })
 
@@ -130,7 +129,32 @@ def test_hayai_onnx_backend_downloads_full_repository(monkeypatch, tmp_path):
     assert 'allow_patterns' not in calls
     assert FakeHayaiOcr.last_kwargs['onnx_model_path'] == str(snapshot)
     assert FakeHayaiOcr.last_kwargs['onnx_precision'] == 'int4'
-    assert FakeHayaiOcr.last_kwargs['onnx_repo'] == 'JustANormalTinkerer/hayai-ocr-v2.7-supernova-onnx'
+    assert 'onnx_repo' not in FakeHayaiOcr.last_kwargs
+
+
+def test_hayai_onnx_backend_defaults_to_int8_and_downloads_all_precisions(monkeypatch, tmp_path):
+    FakeHayaiOcr = make_fake_hayai(monkeypatch)
+    snapshot = tmp_path / 'default-hayai-onnx-snapshot'
+    snapshot.mkdir()
+    calls = {}
+
+    fake_hub = ModuleType('huggingface_hub')
+
+    def fake_snapshot_download(**kwargs):
+        calls.update(kwargs)
+        return str(snapshot)
+
+    fake_hub.snapshot_download = fake_snapshot_download
+    monkeypatch.setitem(sys.modules, 'huggingface_hub', fake_hub)
+
+    engine = HayaiOCREngine(config={'backend': 'onnx'})
+
+    assert engine.available is True
+    assert calls == {'repo_id': 'JustANormalTinkerer/hayai-ocr-v2.7-supernova-onnx'}
+    assert 'allow_patterns' not in calls
+    assert FakeHayaiOcr.last_kwargs['onnx_precision'] == 'int8'
+    assert FakeHayaiOcr.last_kwargs['onnx_model_path'] == str(snapshot)
+    assert 'onnx_repo' not in FakeHayaiOcr.last_kwargs
 
 
 def test_hayai_onnx_backend_rejects_legacy_model_switches(monkeypatch):
