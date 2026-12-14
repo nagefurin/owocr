@@ -23,6 +23,7 @@ configure_portable_caches()
 
 import numpy as np
 from PIL import Image
+import pillow_jxl  # noqa: F401 - registers JPEG XL support with Pillow.
 from loguru import logger
 import curl_cffi
 
