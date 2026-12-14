@@ -88,6 +88,10 @@ jobs:
             throw "PyInstaller output is missing dist/owocr/owocr.exe"
           }
           Write-Host "The uploaded artifact will contain the portable files directly, with no nested ZIP."
+          $kernelManifest = Join-Path $portableDir "data/kernels/_internals/python_depends.json"
+          if (!(Test-Path $kernelManifest)) {
+            throw "Portable build is missing Transformers' Hugging Face kernels dependency manifest: $kernelManifest"
+          }
       - 
         # https://github.com/actions/upload-artifact/releases/tag/v6.0.0
         id: upload
