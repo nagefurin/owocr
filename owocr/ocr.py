@@ -7,6 +7,7 @@ import logging
 import json
 import base64
 import inspect
+import importlib
 import urllib
 import inspect
 import time
@@ -2995,6 +2996,113 @@ class RapidOCR:
     def _preprocess(self, img):
         return pil_image_to_numpy_array(img)
 
+MEIKIOCR_MODEL_FILES = {
+    'rtr46/meiki.text.detect.v0': ('meiki.text.detect.v0.1.960x544.onnx',),
+    'rtr46/meiki.txt.recognition.v0': (
+        'meiki.text.rec.v0.960x32.onnx',
+        'meiki.text.rec.v0.vertical.32x480.onnx',
+    ),
+}
+
+
+def _find_meikiocr_model_file(model_root, repo_id, filename):
+    """Find a MeikiOCR ONNX file in a flat model directory or HF snapshot cache."""
+    direct_path = model_root / filename
+    if direct_path.is_file():
+        return direct_path
+
+    repo_cache_name = f'models--{repo_id.replace("/", "--")}'
+    for hub_root in (model_root / 'hub', model_root):
+        snapshots_dir = hub_root / repo_cache_name / 'snapshots'
+        if not snapshots_dir.is_dir():
+            continue
+
+        candidates = []
+        for snapshot_dir in snapshots_dir.iterdir():
+            candidate = snapshot_dir / filename
+            if candidate.is_file():
+                candidates.append(candidate)
+
+        if candidates:
+            candidates.sort(key=lambda path: path.stat().st_mtime, reverse=True)
+            return candidates[0]
+
+    return None
+
+
+def _meikiocr_hub_cache_dir(model_root):
+    """Return the Hub cache directory while preserving the old HF_HOME layout."""
+    hub_dir = model_root / 'hub'
+    if hub_dir.is_dir():
+        return hub_dir
+
+    # Also accept a path that is already the HF_HUB_CACHE root.
+    try:
+        if any(child.is_dir() and child.name.startswith('models--') for child in model_root.iterdir()):
+            return model_root
+    except OSError:
+        pass
+
+    # The previous implementation treated meikiocr_path as HF_HOME, whose Hub
+    # cache lives in the nested "hub" directory.
+    return hub_dir
+
+
+def _patch_meikiocr_model_loader(meikiocr_module, model_root):
+    """Honor meikiocr_path for both local ONNX files and its Hugging Face cache."""
+    local_models = {}
+    direct_models = {}
+    for repo_id, filenames in MEIKIOCR_MODEL_FILES.items():
+        for filename in filenames:
+            key = (repo_id, filename)
+            direct_path = model_root / filename
+            direct_models[key] = direct_path if direct_path.is_file() else None
+            local_models[key] = _find_meikiocr_model_file(model_root, repo_id, filename)
+
+    direct_found = [path for path in direct_models.values() if path is not None]
+    direct_missing = [filename for (repo_id, filename), path in direct_models.items() if path is None]
+    if direct_found and direct_missing:
+        raise FileNotFoundError(
+            'The configured MeikiOCR model directory is incomplete. Missing: '
+            + ', '.join(direct_missing)
+        )
+
+    if all(path is not None for path in local_models.values()):
+        original_get_model_path = meikiocr_module._get_model_path
+
+        def get_local_model_path(repo_id, filename):
+            model_path = local_models.get((repo_id, filename))
+            if model_path is None:
+                return original_get_model_path(repo_id, filename)
+            return str(model_path)
+
+        meikiocr_module._get_model_path = get_local_model_path
+
+        def restore():
+            meikiocr_module._get_model_path = original_get_model_path
+
+        logger.info(f'Using local MeikiOCR model files from {model_root}')
+        return restore
+
+    cache_dir = _meikiocr_hub_cache_dir(model_root)
+    cache_dir.mkdir(parents=True, exist_ok=True)
+    original_hf_hub_download = meikiocr_module.hf_hub_download
+
+    def download_from_configured_cache(*args, **kwargs):
+        # hf_hub_download reads its own HF_HUB_CACHE constant; setting HF_HOME
+        # after another engine imported huggingface_hub does not reliably move it.
+        kwargs['cache_dir'] = str(cache_dir)
+        return original_hf_hub_download(*args, **kwargs)
+
+    meikiocr_module.hf_hub_download = download_from_configured_cache
+
+    def restore():
+        meikiocr_module.hf_hub_download = original_hf_hub_download
+
+    logger.info(f'Using MeikiOCR Hugging Face cache at {cache_dir}')
+    return restore
+
+
 class MeikiOCR:
     name = 'meikiocr'
     readable_name = 'meikiocr'
@@ -3016,10 +3124,8 @@ class MeikiOCR:
         paragraph_bounding_boxes=False
     )
 
-    def _import_dependencies(self, model_path=None):
+    def _import_dependencies(self):
         logger.info('Loading dependencies for meikiocr')
-        if model_path:
-            os.environ['HF_HOME'] = model_path
         with GlobalImport():
             try:
                 from meikiocr import MeikiOCR as MKOCR
@@ -3029,16 +3135,33 @@ class MeikiOCR:
 
     def __init__(self, config={}):
         configured_path = str(config.get('meikiocr_path', '')).strip()
-        model_path = os.path.expandvars(os.path.expanduser(configured_path)) if configured_path else None
-        dependencies_available = self._import_dependencies(model_path)
+        model_root = Path(os.path.expandvars(os.path.expanduser(configured_path))) if configured_path else None
+        dependencies_available = self._import_dependencies()
 
         if not dependencies_available:
             logger.warning('Dependencies not available, meikiocr will not work!')
-        else:
+            return
+
+        restore_model_loader = None
+        try:
+            if model_root:
+                if model_root.exists() and not model_root.is_dir():
+                    raise NotADirectoryError(f'Configured MeikiOCR path is not a directory: {model_root}')
+                model_root.mkdir(parents=True, exist_ok=True)
+                meikiocr_module = importlib.import_module('meikiocr.ocr')
+                restore_model_loader = _patch_meikiocr_model_loader(meikiocr_module, model_root)
+
             logger.info('Loading meikiocr model')
             self.model = MKOCR()
-            self.available = True
-            logger.info('meikiocr ready')
+        except Exception as e:
+            logger.warning(f'meikiocr failed to initialize: {e}')
+            return
+        finally:
+            if restore_model_loader:
+                restore_model_loader()
+
+        self.available = True
+        logger.info('meikiocr ready')
 
     def _to_normalized_bbox(self, rect, img_width, img_height):
         x1, y1, x2, y2 = rect
