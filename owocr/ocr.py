@@ -916,6 +916,42 @@ def _hayai_with_local_siglip2(local_path):
     return _patch()
 
 
+_HAYAI_ONNX_DEFAULT_REPO = 'JustANormalTinkerer/hayai-ocr-v2.7-supernova-onnx'
+_HAYAI_ONNX_PRECISIONS = ('fp32', 'fp16', 'int8', 'int4')
+_HAYAI_ONNX_REQUIRED_FILES = (
+    'hayai_onnx_config.json',
+    'pos_embedding.npy',
+    'tokenizer.json',
+)
+
+
+def _hayai_onnx_missing_files(model_dir):
+    """Return required runtime files missing from a complete all-precision export."""
+    required_files = list(_HAYAI_ONNX_REQUIRED_FILES)
+    for precision in _HAYAI_ONNX_PRECISIONS:
+        suffix = '' if precision == 'fp32' else f'_{precision}'
+        required_files.extend((
+            f'hayai_prefill{suffix}.onnx',
+            f'hayai_decode{suffix}.onnx',
+        ))
+    return [name for name in required_files if not (model_dir / name).is_file()]
+
+
+def _hayai_onnx_path_is_directory(value, path):
+    """Distinguish a directory destination from a Hugging Face owner/repo ID."""
+    normalized = str(value).strip()
+    normalized_forward = normalized.replace('\\\\', '/')
+    return (
+        path.is_dir()
+        or path.is_absolute()
+        or normalized.startswith(('.', '~', '/', '\\\\'))
+        or '\\\\' in normalized
+        or normalized.endswith('/')
+        or normalized_forward.count('/') > 1
+        or bool(re.match(r'^[A-Za-z]:[\\\\/]', normalized))
+    )
+
+
 class HayaiOCREngine:
     name = 'hayaiocr'
     readable_name = 'Hayai OCR'
@@ -1081,17 +1117,53 @@ class HayaiOCREngine:
 
             # One setting accepts either a local export directory or a Hugging Face repo ID.
             # Keep reading the old onnx_repo key as a migration fallback for existing configs.
-            onnx_source = (
-                self._optional_string(config, 'onnx_model_path')
-                or self._optional_string(config, 'onnx_repo')
-                or 'JustANormalTinkerer/hayai-ocr-v2.7-supernova-onnx'
+            configured_model_path = self._optional_string(config, 'onnx_model_path')
+            configured_repo = (
+                self._optional_string(config, 'onnx_repo')
+                or _HAYAI_ONNX_DEFAULT_REPO
             )
-            expanded_source = os.path.expandvars(os.path.expanduser(onnx_source))
+            onnx_source = configured_model_path or configured_repo
+            expanded_source = expand_path_variables(onnx_source)
             source_path = Path(expanded_source)
 
-            if source_path.is_dir():
-                onnx_model_path = str(source_path)
-                logger.info(f'Using local Hayai OCR ONNX exports from {onnx_model_path}')
+            if _hayai_onnx_path_is_directory(expanded_source, source_path):
+                if source_path.exists() and not source_path.is_dir():
+                    logger.warning(f'Hayai OCR ONNX model path is not a directory: {source_path}')
+                    return
+
+                missing_files = _hayai_onnx_missing_files(source_path)
+                if not missing_files:
+                    onnx_model_path = str(source_path)
+                    logger.info(f'Using local Hayai OCR ONNX exports from {onnx_model_path}')
+                else:
+                    # A configured directory is a download destination when it does not
+                    # already contain the complete export. Download every precision so
+                    # changing onnx_precision later does not trigger another download.
+                    try:
+                        from huggingface_hub import snapshot_download
+
+                        source_path.mkdir(parents=True, exist_ok=True)
+                        logger.info(
+                            f'Hayai OCR ONNX export is missing required files in {source_path}; '
+                            f'downloading all precision variants from {configured_repo} into that directory...'
+                        )
+                        snapshot_download(
+                            repo_id=configured_repo,
+                            local_dir=str(source_path),
+                        )
+                        missing_files = _hayai_onnx_missing_files(source_path)
+                        if missing_files:
+                            logger.warning(
+                                'Hayai OCR ONNX download completed but the export is still incomplete. '
+                                f'Missing files: {", ".join(missing_files)}'
+                            )
+                            return
+                        onnx_model_path = str(source_path)
+                    except Exception as e:
+                        logger.warning(
+                            f'Failed to download the Hayai OCR ONNX repository into {source_path}: {e}'
+                        )
+                        return
             else:
                 source_parts = expanded_source.split('/')
                 is_huggingface_repo_id = (
@@ -1103,7 +1175,7 @@ class HayaiOCREngine:
                 )
                 if not is_huggingface_repo_id:
                     logger.warning(
-                        f'Hayai OCR ONNX source "{onnx_source}" is neither an existing local directory '
+                        f'Hayai OCR ONNX source "{onnx_source}" is neither a local directory path '
                         'nor a Hugging Face repository ID.'
                     )
                     return
