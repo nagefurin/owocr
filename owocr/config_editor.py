@@ -328,24 +328,29 @@ class ConfigGUI:
                 ('meikiocr_path', 'str', 'MeikiOCR Hugging Face model cache directory (blank = default)', ''),
             ],
             'hayaiocr': [
+                # Supernova v2.7
                 ('hayaisupernova_path', 'str', 'Hayai v2.7 Supernova model name or path', 'JustANormalTinkerer/hayai-ocr-v2.7-supernova'),
-                ('hayainova_path', 'str', 'Hayai v2.5-nova model name or path (legacy)', 'JustANormalTinkerer/hayai-ocr-v2.5-nova'),
+                ('onnx_model_path', 'str', 'Local Supernova ONNX export directory (blank = download full repository)', ''),
+                ('onnx_precision', 'dropdown', 'Supernova ONNX precision (all variants cached on first download)', ['int8', 'int4', 'fp16', 'fp32']),
+                ('onnx_repo', 'str', 'Supernova ONNX model repository', 'JustANormalTinkerer/hayai-ocr-v2.7-supernova-onnx'),
+                ('onnx_threads', 'int', 'ONNX CPU threads (0 = automatic)', 0),
+                # Nova v2.5
+                ('hayainova_path', 'str', 'Hayai v2.5 Nova model name or path', 'JustANormalTinkerer/hayai-ocr-v2.5-nova'),
+                # Hayai v2 (LiteRT; not supported by v2.5 Nova)
                 ('hayaiv2_path', 'str', 'Hayai v2 model name or path (legacy)', 'JustANormalTinkerer/hayai-ocr-v2'),
+                ('litert_model_path', 'str', 'Local Hayai v2 LiteRT exports directory (contains none/wi8_afp32/wi4; blank = download)', ''),
+                ('litert_quant', 'dropdown', 'Hayai v2 LiteRT quantization', ['float', 'wi8', 'wi4']),
+                ('litert_threads', 'int', 'LiteRT threads (0 = automatic)', 0),
+                # Hayai v1
                 ('hayaiv1_path', 'str', 'Hayai v1 model name or path (legacy)', 'JustANormalTinkerer/hayai-ocr'),
-                ('use_v25', 'bool', 'Use the previous Hayai v2.5-nova model instead of v2.7 Supernova', False),
+                # Shared settings
+                ('use_v25', 'bool', 'Use the Hayai v2.5 Nova model instead of v2.7 Supernova', False),
                 ('use_v2', 'bool', 'Use the older Hayai v2 model instead of v2.7 Supernova', False),
                 ('use_v1', 'bool', 'Use the legacy Hayai v1 model', False),
                 ('siglip2_path', 'str', 'Local SigLIP2 processor/config directory for older Hayai models (blank = Hugging Face)', ''),
                 ('backend', 'dropdown', 'Inference backend', ['torch', 'onnx', 'litert']),
                 ('force_cpu', 'bool', 'Force CPU usage where supported', False),
                 ('quantize', 'dropdown', 'Torch quantization', ['', 'int4', 'int8']),
-                ('onnx_precision', 'dropdown', 'ONNX precision (all variants are cached on first download)', ['int8', 'int4', 'fp16', 'fp32']),
-                ('onnx_repo', 'str', 'ONNX model repository', 'JustANormalTinkerer/hayai-ocr-v2.7-supernova-onnx'),
-                ('onnx_model_path', 'str', 'Local ONNX export directory (blank = download full repository)', ''),
-                ('onnx_threads', 'int', 'ONNX CPU threads (0 = automatic)', 0),
-                ('litert_quant', 'dropdown', 'LiteRT quantization (legacy v2 backend)', ['float', 'wi8', 'wi4']),
-                ('litert_model_path', 'str', 'Local LiteRT exports directory (contains none/wi8_afp32/wi4; blank = download)', ''),
-                ('litert_threads', 'int', 'LiteRT threads (0 = automatic)', 0),
                 ('compile', 'bool', 'Use torch.compile for legacy Torch models', False),
                 ('max_num_patches', 'int', 'Torch/ONNX NaFlex patch budget (0 = model default; Supernova uses auto)', 0),
             ],
