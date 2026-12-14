@@ -76,6 +76,13 @@ meikiocr = [
     "meikiocr>=0.3.2"
 ]
 
+charspot = [
+    "manga-ocr-charspot-small @ git+https://github.com/muscgab/manga-ocr-charspot.git@a9c377a43ac9a7f3b9533869cd3d76a6fb6c3d08#subdirectory=small",
+    "manga-ocr-charspot-nano @ git+https://github.com/muscgab/manga-ocr-charspot.git@a9c377a43ac9a7f3b9533869cd3d76a6fb6c3d08#subdirectory=nano",
+    "onnxruntime>=1.17",
+    "huggingface-hub>=0.20"
+]
+
 mangaocr = [
     "manga-ocr",
     "setuptools<80",
