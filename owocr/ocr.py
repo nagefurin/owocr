@@ -1048,22 +1048,46 @@ class HayaiOCREngine:
                 kwargs['quantize'] = quantize
         elif backend == 'onnx':
             onnx_precision = self._optional_string(config, 'onnx_precision') or 'int8'
-            onnx_repo = self._optional_string(config, 'onnx_repo') or 'JustANormalTinkerer/hayai-ocr-v2.7-supernova-onnx'
-            onnx_model_path = self._optional_string(config, 'onnx_model_path')
-            if onnx_model_path:
-                onnx_model_path = os.path.expandvars(os.path.expanduser(onnx_model_path))
+
+            # One setting accepts either a local export directory or a Hugging Face repo ID.
+            # Keep reading the old onnx_repo key as a migration fallback for existing configs.
+            onnx_source = (
+                self._optional_string(config, 'onnx_model_path')
+                or self._optional_string(config, 'onnx_repo')
+                or 'JustANormalTinkerer/hayai-ocr-v2.7-supernova-onnx'
+            )
+            expanded_source = os.path.expandvars(os.path.expanduser(onnx_source))
+            source_path = Path(expanded_source)
+
+            if source_path.is_dir():
+                onnx_model_path = str(source_path)
+                logger.info(f'Using local Hayai OCR ONNX exports from {onnx_model_path}')
             else:
-                # Download the complete repository once so every precision is available
-                # locally. Hayai's default loader filters the download to only the
-                # currently selected precision, so pass the full snapshot as a local path.
+                source_parts = expanded_source.split('/')
+                is_huggingface_repo_id = (
+                    len(source_parts) == 2
+                    and all(part and part not in ('.', '..') for part in source_parts)
+                    and '\\\\' not in expanded_source
+                    and not expanded_source.startswith(('.', '~', '/'))
+                    and ':' not in expanded_source
+                )
+                if not is_huggingface_repo_id:
+                    logger.warning(
+                        f'Hayai OCR ONNX source "{onnx_source}" is neither an existing local directory '
+                        'nor a Hugging Face repository ID.'
+                    )
+                    return
+
+                # Download the complete repository so every precision is cached locally.
+                # No allow_patterns filter is used: int8, int4, fp16, and fp32 are all fetched.
                 try:
                     from huggingface_hub import snapshot_download
 
                     logger.info(
-                        f'Downloading the complete Hayai OCR ONNX repository from {onnx_repo} '
+                        f'Downloading the complete Hayai OCR ONNX repository from {expanded_source} '
                         '(all precision variants)...'
                     )
-                    onnx_model_path = str(snapshot_download(repo_id=onnx_repo))
+                    onnx_model_path = str(snapshot_download(repo_id=expanded_source))
                 except Exception as e:
                     logger.warning(f'Failed to download the Hayai OCR ONNX repository: {e}')
                     return
@@ -1074,7 +1098,6 @@ class HayaiOCREngine:
 
             kwargs.update({
                 'onnx_precision': onnx_precision,
-                'onnx_repo': onnx_repo,
                 'onnx_model_path': onnx_model_path,
                 'max_num_patches': max_num_patches,
             })
