@@ -336,19 +336,19 @@ class ConfigGUI:
                 ('onnx_threads', 'int', 'ONNX CPU threads (0 = automatic)', 0),
                 # Nova v2.5
                 ('hayainova_path', 'str', 'Hayai v2.5 Nova model name or path', 'JustANormalTinkerer/hayai-ocr-v2.5-nova'),
-                # Hayai v2 (LiteRT; not supported by v2.5 Nova)
+                ('use_v25', 'bool', 'Use the Hayai v2.5 Nova model instead of v2.7 Supernova', False),
+                # Hayai v2 (LiteRT)
                 ('hayaiv2_path', 'str', 'Hayai v2 model name or path (legacy)', 'JustANormalTinkerer/hayai-ocr-v2'),
+                ('use_v2', 'bool', 'Use the older Hayai v2 model instead of v2.7 Supernova', False),
+                ('use_litert', 'bool', 'Use LiteRT for Hayai v2 (automatically selects v2)', False),
                 ('litert_model_path', 'str', 'Local Hayai v2 LiteRT exports directory (contains none/wi8_afp32/wi4; blank = download)', ''),
                 ('litert_quant', 'dropdown', 'Hayai v2 LiteRT quantization', ['float', 'wi8', 'wi4']),
                 ('litert_threads', 'int', 'LiteRT threads (0 = automatic)', 0),
                 # Hayai v1
                 ('hayaiv1_path', 'str', 'Hayai v1 model name or path (legacy)', 'JustANormalTinkerer/hayai-ocr'),
-                # Shared settings
-                ('use_v25', 'bool', 'Use the Hayai v2.5 Nova model instead of v2.7 Supernova', False),
-                ('use_v2', 'bool', 'Use the older Hayai v2 model instead of v2.7 Supernova', False),
                 ('use_v1', 'bool', 'Use the legacy Hayai v1 model', False),
+                # Shared settings
                 ('siglip2_path', 'str', 'Local SigLIP2 processor/config directory for older Hayai models (blank = Hugging Face)', ''),
-                ('backend', 'dropdown', 'Default backend for older models (Supernova uses use_onnx)', ['torch', 'litert']),
                 ('force_cpu', 'bool', 'Force CPU usage where supported', False),
                 ('quantize', 'dropdown', 'Torch quantization', ['', 'int4', 'int8']),
                 ('compile', 'bool', 'Use torch.compile for legacy Torch models', False),
