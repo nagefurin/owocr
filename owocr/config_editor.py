@@ -330,9 +330,8 @@ class ConfigGUI:
             'hayaiocr': [
                 # Supernova v2.7
                 ('hayaisupernova_path', 'str', 'Hayai v2.7 Supernova model name or path', 'JustANormalTinkerer/hayai-ocr-v2.7-supernova'),
-                ('onnx_model_path', 'str', 'Local Supernova ONNX export directory (blank = download full repository)', ''),
+                ('onnx_model_path', 'str', 'Supernova ONNX source: Hugging Face repo ID or local directory (blank = default repository)', ''),
                 ('onnx_precision', 'dropdown', 'Supernova ONNX precision (all variants cached on first download)', ['int8', 'int4', 'fp16', 'fp32']),
-                ('onnx_repo', 'str', 'Supernova ONNX model repository', 'JustANormalTinkerer/hayai-ocr-v2.7-supernova-onnx'),
                 ('onnx_threads', 'int', 'ONNX CPU threads (0 = automatic)', 0),
                 # Nova v2.5
                 ('hayainova_path', 'str', 'Hayai v2.5 Nova model name or path', 'JustANormalTinkerer/hayai-ocr-v2.5-nova'),
