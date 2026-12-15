@@ -1,5 +1,5 @@
 # -*- mode: python ; coding: utf-8 -*-
-from PyInstaller.utils.hooks import collect_data_files, collect_submodules
+from PyInstaller.utils.hooks import collect_data_files, collect_dynamic_libs, collect_submodules
 
 import sys
 import pathlib
@@ -29,6 +29,7 @@ hiddenimports += collect_submodules('manga_ocr_charspot_small')
 hiddenimports += collect_submodules('manga_ocr_charspot_nano')
 hiddenimports += collect_submodules('pystrayfix')
 hiddenimports += collect_submodules('desktop_notifier')
+hiddenimports += collect_submodules('onnxruntime')
 
 info_plist = {
     'CFBundleShortVersionString': __version_string__,
@@ -41,10 +42,12 @@ info_plist = {
     'LSMultipleInstancesProhibited': 1,
 }
 
+binaries = collect_dynamic_libs('onnxruntime')
+
 a = Analysis(
     ['owocr/__main__.py'],
     pathex=[],
-    binaries=[],
+    binaries=binaries,
     datas=datas,
     hiddenimports=hiddenimports,
     hookspath=[],
