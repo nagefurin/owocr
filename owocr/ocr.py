@@ -3802,17 +3802,36 @@ class NDLOCRLite:
 
 PP_OCRV6_MANGA_REPO = 'Kellenok/PP-OCRv6_manga'
 PP_OCRV6_MANGA_REVISION = 'd65838996a00ef6b1c73ca3a700d7a8c5fbbef8a'
-PP_OCRV6_MANGA_FILES = (
-    'config.json',
-    'ppocrv6_dict.txt',
+PP_OCRV6_MANGA_BASE_FILES = ('config.json', 'ppocrv6_dict.txt')
+PP_OCRV6_MANGA_FP32_FILES = (
+    *PP_OCRV6_MANGA_BASE_FILES,
     'det/manga_det.onnx',
     'rec/manga_rec.onnx',
 )
+PP_OCRV6_MANGA_FP16_FILES = (
+    *PP_OCRV6_MANGA_BASE_FILES,
+    'det/manga_det_fp16.onnx',
+    'rec/manga_rec_fp16.onnx',
+)
+PP_OCRV6_MANGA_LM_FILE = 'lm/manga_lm.npz'
+# Default model manifest; keep the default lightweight FP16 files together.
+PP_OCRV6_MANGA_FILES = PP_OCRV6_MANGA_FP16_FILES
 
 
-def _ppocrv6_manga_missing_files(model_dir):
+def _ppocrv6_manga_model_files(precision='fp16', use_lm=False):
+    if precision == 'fp32':
+        files = list(PP_OCRV6_MANGA_FP32_FILES)
+    else:
+        files = list(PP_OCRV6_MANGA_FP16_FILES)
+    if use_lm:
+        files.append(PP_OCRV6_MANGA_LM_FILE)
+    return tuple(files)
+
+
+def _ppocrv6_manga_missing_files(model_dir, files=None):
+    files = PP_OCRV6_MANGA_FILES if files is None else files
     return [
-        filename for filename in PP_OCRV6_MANGA_FILES
+        filename for filename in files
         if not (Path(model_dir) / filename).is_file()
     ]
 
@@ -3866,7 +3885,7 @@ class PPOCRv6Manga:
         logger.info('Loading dependencies for PP-OCRv6 Manga')
         try:
             import cv2
-            import onnxruntime as ort
+            import openvino as ov
             import pyclipper
             from huggingface_hub import snapshot_download
         except ImportError as e:
@@ -3878,7 +3897,7 @@ class PPOCRv6Manga:
             return False
 
         self.cv2 = cv2
-        self.ort = ort
+        self.ov = ov
         self.pyclipper = pyclipper
         self.snapshot_download = snapshot_download
         return True
@@ -3890,6 +3909,13 @@ class PPOCRv6Manga:
             Path(os.path.expandvars(os.path.expanduser(configured_path)))
             if configured_path else get_cache_dir('ppocrv6manga')
         )
+        self.precision = str(config.get('precision', 'fp16')).strip().lower()
+        if self.precision not in ('fp16', 'fp32'):
+            logger.warning(
+                f'Unknown PP-OCRv6 Manga precision "{self.precision}". Using fp16.'
+            )
+            self.precision = 'fp16'
+        self.use_lm = bool(config.get('use_lm', False))
 
         try:
             self.threads = max(0, int(config.get('threads', 0) or 0))
@@ -3898,20 +3924,27 @@ class PPOCRv6Manga:
 
         self.det_model = None
         self.rec_model = None
+        self.lm_model = None
         self.vocabulary = None
         self._load_error = None
 
         if self._import_dependencies():
             self.available = True
             logger.info(
-                'PP-OCRv6 Manga available; detector and recognizer will be downloaded '
-                'and loaded on first use'
+                f'PP-OCRv6 Manga available ({self.precision.upper()}); '
+                'models will be downloaded and loaded on first use'
             )
 
     def _load_model(self):
-        if self.det_model is not None and self.rec_model is not None:
+        if (
+            self.det_model is not None
+            and self.rec_model is not None
+            and (not self.use_lm or self.lm_model is not None)
+        ):
             return True
 
+        model_files = _ppocrv6_manga_model_files(self.precision, self.use_lm)
+        model_suffix = '_fp16' if self.precision == 'fp16' else ''
         try:
             if self.model_root.exists() and not self.model_root.is_dir():
                 raise NotADirectoryError(
@@ -3919,59 +3952,64 @@ class PPOCRv6Manga:
                 )
             self.model_root.mkdir(parents=True, exist_ok=True)
 
-            missing_files = _ppocrv6_manga_missing_files(self.model_root)
+            missing_files = _ppocrv6_manga_missing_files(self.model_root, model_files)
             if missing_files:
                 logger.info(
-                    'Downloading PP-OCRv6 Manga v0.3 models to ' + str(self.model_root)
+                    f'Downloading PP-OCRv6 Manga v0.3 ({self.precision.upper()}) '
+                    f'model files to {self.model_root}'
                 )
                 self.snapshot_download(
                     repo_id=PP_OCRV6_MANGA_REPO,
                     revision=PP_OCRV6_MANGA_REVISION,
                     local_dir=str(self.model_root),
-                    allow_patterns=list(PP_OCRV6_MANGA_FILES),
+                    allow_patterns=list(model_files),
                 )
 
-            missing_files = _ppocrv6_manga_missing_files(self.model_root)
+            missing_files = _ppocrv6_manga_missing_files(self.model_root, model_files)
             if missing_files:
                 raise FileNotFoundError(
                     'PP-OCRv6 Manga model download is incomplete. Missing: '
                     + ', '.join(missing_files)
                 )
 
-            options = self.ort.SessionOptions()
-            options.graph_optimization_level = self.ort.GraphOptimizationLevel.ORT_ENABLE_ALL
-            options.execution_mode = self.ort.ExecutionMode.ORT_SEQUENTIAL
-            options.inter_op_num_threads = 1
+            properties = {}
             if self.threads > 0:
-                options.intra_op_num_threads = self.threads
-
-            providers = ['CPUExecutionProvider']
-            self.det_model = self.ort.InferenceSession(
-                str(self.model_root / 'det' / 'manga_det.onnx'),
-                sess_options=options,
-                providers=providers,
+                properties['INFERENCE_NUM_THREADS'] = self.threads
+            core = self.ov.Core()
+            self.det_model = core.compile_model(
+                str(self.model_root / 'det' / f'manga_det{model_suffix}.onnx'),
+                'CPU',
+                properties,
             )
-            self.rec_model = self.ort.InferenceSession(
-                str(self.model_root / 'rec' / 'manga_rec.onnx'),
-                sess_options=options,
-                providers=providers,
+            self.rec_model = core.compile_model(
+                str(self.model_root / 'rec' / f'manga_rec{model_suffix}.onnx'),
+                'CPU',
+                properties,
             )
-            self.det_input_name = self.det_model.get_inputs()[0].name
-            self.rec_input_name = self.rec_model.get_inputs()[0].name
 
             with open(self.model_root / 'ppocrv6_dict.txt', 'r', encoding='utf-8') as dictionary:
                 self.vocabulary = ['blank'] + [
                     line.strip('\r\n') for line in dictionary
                 ] + [' ']
 
+            if self.use_lm:
+                from .ppocrv6_lm import CtcLm
+                self.lm_model = CtcLm(
+                    self.vocabulary,
+                    self.model_root / PP_OCRV6_MANGA_LM_FILE,
+                )
+
+            lm_status = ' + experimental LM' if self.use_lm else ''
             logger.info(
-                f'PP-OCRv6 Manga ready (ONNX Runtime CPU, {self.threads or "automatic"} threads)'
+                f'PP-OCRv6 Manga ready (OpenVINO CPU, {self.precision.upper()}, '
+                f'{self.threads or "automatic"} threads{lm_status})'
             )
             return True
         except Exception as e:
             self._load_error = str(e)
             self.det_model = None
             self.rec_model = None
+            self.lm_model = None
             self.vocabulary = None
             logger.warning(f'Failed to load PP-OCRv6 Manga: {e}')
             return False
@@ -4029,9 +4067,7 @@ class PPOCRv6Manga:
         ) / np.array([0.229, 0.224, 0.225], dtype=np.float32)
         detector_input = detector_input.transpose((2, 0, 1))[np.newaxis, ...].astype(np.float32)
 
-        prediction = self.det_model.run(
-            None, {self.det_input_name: detector_input}
-        )[0]
+        prediction = self.det_model(detector_input)[0]
         prediction = np.asarray(prediction, dtype=np.float32)
         if prediction.ndim == 4:
             prediction = prediction[0, 0]
@@ -4089,10 +4125,10 @@ class PPOCRv6Manga:
         recognizer_input = ((resized - 0.5) / 0.5).transpose((2, 0, 1))[np.newaxis, ...]
         recognizer_input = recognizer_input.astype(np.float32)
 
-        logits = self.rec_model.run(
-            None, {self.rec_input_name: recognizer_input}
-        )[0]
-        logits = np.asarray(logits, dtype=np.float32)
+        logits = np.asarray(
+            self.rec_model(recognizer_input)[0],
+            dtype=np.float32,
+        )
         if logits.ndim != 3 or logits.shape[0] != 1:
             raise RuntimeError(
                 f'Unexpected PP-OCRv6 recognizer output shape: {logits.shape}'
@@ -4100,7 +4136,18 @@ class PPOCRv6Manga:
         logits = logits[0]
 
         token_ids = np.argmax(logits, axis=-1)
-        return _ppocrv6_manga_decode_ctc(token_ids, self.vocabulary)
+        greedy = _ppocrv6_manga_decode_ctc(token_ids, self.vocabulary)
+        if self.lm_model is None:
+            return greedy
+
+        # The reference example accepts either probabilities or raw logits.
+        if float(logits.max()) > 1.01 or float(logits.min()) < -0.01:
+            shifted = logits - logits.max(axis=-1, keepdims=True)
+            probabilities = np.exp(shifted)
+            probabilities /= probabilities.sum(axis=-1, keepdims=True)
+        else:
+            probabilities = logits
+        return self.lm_model(probabilities, greedy)
 
     def _to_generic_result(self, records, image_width, image_height):
         lines = []
