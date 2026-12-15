@@ -4093,14 +4093,11 @@ class PPOCRv6Manga:
             None, {self.rec_input_name: recognizer_input}
         )[0]
         logits = np.asarray(logits, dtype=np.float32)
-        if logits.ndim == 3:
-            logits = logits[0]
-        elif logits.ndim == 4 and logits.shape[0] == 1:
-            logits = logits[0, :, 0, :]
-        else:
+        if logits.ndim != 3 or logits.shape[0] != 1:
             raise RuntimeError(
                 f'Unexpected PP-OCRv6 recognizer output shape: {logits.shape}'
             )
+        logits = logits[0]
 
         token_ids = np.argmax(logits, axis=-1)
         return _ppocrv6_manga_decode_ctc(token_ids, self.vocabulary)
