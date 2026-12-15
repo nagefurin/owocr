@@ -1,8 +1,10 @@
 # -*- mode: python ; coding: utf-8 -*-
-from PyInstaller.utils.hooks import collect_data_files, collect_dynamic_libs, collect_submodules
+from PyInstaller.utils.hooks import collect_all, collect_data_files, collect_dynamic_libs, collect_submodules
 import importlib.util
 
 datas = collect_data_files('rapidocr', include_py_files=False)
+openvino_datas, openvino_binaries, openvino_hiddenimports = collect_all('openvino')
+datas += openvino_datas
 datas += collect_data_files('unidic_lite', include_py_files=False)
 datas += collect_data_files('manga_ocr', include_py_files=True)
 datas += collect_data_files('manga_ocr_cpt', include_py_files=True)
@@ -23,10 +25,11 @@ hiddenimports += collect_submodules('manga_ocr_charspot_nano')
 hiddenimports += collect_submodules('pystrayfix')
 hiddenimports += collect_submodules('desktop_notifier')
 hiddenimports += collect_submodules('onnxruntime')
+hiddenimports += openvino_hiddenimports
 hiddenimports += collect_submodules('PIL')
 hiddenimports += ['pillow_jxl']
 
-binaries = collect_dynamic_libs('onnxruntime')
+binaries = list(openvino_binaries) + collect_dynamic_libs('onnxruntime')
 
 a = Analysis(
     ['owocr/__main__.py'],
