@@ -85,7 +85,7 @@ charspot = [
 ]
 
 ppocrv6manga = [
-    "onnxruntime>=1.17",
+    "openvino>=2025.0.0",
     "opencv-python-headless",
     "pyclipper",
     "huggingface-hub>=0.20"
