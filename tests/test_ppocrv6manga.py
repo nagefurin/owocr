@@ -73,6 +73,23 @@ def test_ppocrv6_manga_missing_files_check(tmp_path: Path):
     assert _ppocrv6_manga_missing_files(model_dir) == []
 
 
+def test_ppocrv6_manga_missing_optional_lm_is_downloaded_when_enabled(tmp_path: Path):
+    model_files = _ppocrv6_manga_model_files("fp16", use_lm=True)
+    for filename in PP_OCRV6_MANGA_FP16_FILES:
+        target = tmp_path / filename
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(b"test")
+
+    assert _ppocrv6_manga_missing_files(tmp_path, model_files) == [
+        PP_OCRV6_MANGA_LM_FILE
+    ]
+
+    lm_target = tmp_path / PP_OCRV6_MANGA_LM_FILE
+    lm_target.parent.mkdir(parents=True, exist_ok=True)
+    lm_target.write_bytes(b"test")
+    assert _ppocrv6_manga_missing_files(tmp_path, model_files) == []
+
+
 def test_ppocrv6_manga_engine_advertises_full_page_line_coordinates():
     assert PPOCRv6Manga.name == "ppocrv6manga"
     assert PPOCRv6Manga.coordinate_support is True
