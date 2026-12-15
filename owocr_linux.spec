@@ -1,5 +1,5 @@
 # -*- mode: python ; coding: utf-8 -*-
-from PyInstaller.utils.hooks import collect_data_files, collect_submodules
+from PyInstaller.utils.hooks import collect_data_files, collect_dynamic_libs, collect_submodules
 
 datas = collect_data_files('rapidocr', include_py_files=False)
 datas += collect_data_files('unidic_lite', include_py_files=False)
@@ -21,13 +21,16 @@ hiddenimports += collect_submodules('manga_ocr_charspot_small')
 hiddenimports += collect_submodules('manga_ocr_charspot_nano')
 hiddenimports += collect_submodules('pystrayfix')
 hiddenimports += collect_submodules('desktop_notifier')
+hiddenimports += collect_submodules('onnxruntime')
 hiddenimports += collect_submodules('PIL')
 hiddenimports += ['pillow_jxl']
+
+binaries = collect_dynamic_libs('onnxruntime')
 
 a = Analysis(
     ['owocr/__main__.py'],
     pathex=[],
-    binaries=[],
+    binaries=binaries,
     datas=datas,
     hiddenimports=hiddenimports,
     hookspath=[],
