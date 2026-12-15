@@ -1,5 +1,5 @@
 # -*- mode: python ; coding: utf-8 -*-
-from PyInstaller.utils.hooks import collect_data_files, collect_dynamic_libs, collect_submodules
+from PyInstaller.utils.hooks import collect_all, collect_data_files, collect_dynamic_libs, collect_submodules
 from PyInstaller.utils.win32.versioninfo import (
     VSVersionInfo,
     FixedFileInfo,
@@ -17,6 +17,8 @@ sys.path.insert(0, str(pathlib.Path().absolute()))
 from owocr import __version__, __version_string__
 
 datas = collect_data_files('rapidocr', include_py_files=False)
+openvino_datas, openvino_binaries, openvino_hiddenimports = collect_all('openvino')
+datas += openvino_datas
 datas += collect_data_files('unidic_lite', include_py_files=False)
 datas += collect_data_files('manga_ocr', include_py_files=True)
 datas += collect_data_files('manga_ocr_cpt', include_py_files=True)
@@ -41,11 +43,12 @@ hiddenimports += collect_submodules('hayai_ocr')
 hiddenimports += collect_submodules('pystrayfix')
 hiddenimports += collect_submodules('desktop_notifier')
 hiddenimports += collect_submodules('onnxruntime')
+hiddenimports += openvino_hiddenimports
 
 # On Windows, PyInstaller may not resolve torchvision._C through the package's
 # import hook because importing torchvision can fail before its extension is
 # found. Add the native extension directly from the installed wheel.
-binaries = []
+binaries = list(openvino_binaries)
 binaries += collect_dynamic_libs('onnxruntime')
 torchvision_spec = importlib.util.find_spec('torchvision')
 if torchvision_spec and torchvision_spec.origin:
