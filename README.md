@@ -23,7 +23,7 @@ Easy to install Windows and macOS packages can be downloaded [here](https://gith
 - A "Log Viewer" window will shop up, showing information messages. A tray icon in the macOS menu bar/Windows task bar will show up. You can close the log viewer if you want.
 - By default owocr monitors the clipboard for images and outputs recognized text back to the clipboard. You can change this from the configuration, accessible from the tray icon.
 - With a left click on the tray icon you can pause/unpause on Windows, from the right click menu (left click on macOS) you can change the engine, pause/unpause, change the screen capture area selection, take a screenshot of the selected screen/window, launch the configuration, and reopen the log viewer if you closed it. The icon will be dimmed to show when owocr is paused.
-- In these versions the engines included by the release build are already available, so you don't need to install anything else for those engines. The Windows portable build includes the CPT-flex and CharSpot inference packages; their model weights are downloaded separately when needed. For a Python installation, Hayai OCR, Manga OCR CPT-flex, and CharSpot are optional extras: `pip install "owocr[hayaiocr]"`, `pip install "owocr[mangaocrcpt]"`, and `pip install "owocr[charspot]"`.
+- In these versions the engines included by the release build are already available, so you don't need to install anything else for those engines. The Windows portable build includes the CPT-flex and CharSpot inference packages; their model weights are downloaded separately when needed. For a Python installation, Hayai OCR, Manga OCR CPT-flex, CharSpot, and PP-OCRv6 Manga are optional extras: `pip install "owocr[hayaiocr]"`, `pip install "owocr[mangaocrcpt]"`, and `pip install "owocr[charspot]"`.
 
 ### Portable Windows ZIP (this fork)
 
@@ -33,7 +33,7 @@ If the portable `config` is empty, OWOCR reuses the user-level `%USERPROFILE%\.c
 
 ## Installation (terminal+Python, all operating systems)
 
-OwOCR has been tested on Python 3.11 to 3.14. It can be installed with `pip install owocr` after you install Python. You also need to have one or more OCR engines, check the list below for instructions. I recommend installing at least Google Lens on any operating system, and OneOCR if you are on Windows. Bing is pre-installed, Apple Vision and Live Text come pre-installed on macOS. Hayai OCR and Manga OCR CPT-flex are optional local engines.
+OwOCR has been tested on Python 3.11 to 3.14. It can be installed with `pip install owocr` after you install Python. You also need to have one or more OCR engines, check the list below for instructions. I recommend installing at least Google Lens on any operating system, and OneOCR if you are on Windows. Bing is pre-installed, Apple Vision and Live Text come pre-installed on macOS. Hayai OCR, Manga OCR CPT-flex, CharSpot, and PP-OCRv6 Manga are optional local engines.
 
 ## Usage (terminal)
 
