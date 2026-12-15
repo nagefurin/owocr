@@ -84,6 +84,13 @@ charspot = [
     "huggingface-hub>=0.20"
 ]
 
+ppocrv6manga = [
+    "onnxruntime>=1.17",
+    "opencv-python-headless",
+    "pyclipper",
+    "huggingface-hub>=0.20"
+]
+
 mangaocr = [
     "manga-ocr",
     "setuptools<80",
