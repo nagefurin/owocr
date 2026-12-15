@@ -3799,3 +3799,402 @@ class NDLOCRLite:
         if is_path:
             img.close()
         return x
+
+PP_OCRV6_MANGA_REPO = 'Kellenok/PP-OCRv6_manga'
+PP_OCRV6_MANGA_REVISION = 'd65838996a00ef6b1c73ca3a700d7a8c5fbbef8a'
+PP_OCRV6_MANGA_FILES = (
+    'config.json',
+    'ppocrv6_dict.txt',
+    'det/manga_det.onnx',
+    'rec/manga_rec.onnx',
+)
+
+
+def _ppocrv6_manga_missing_files(model_dir):
+    return [
+        filename for filename in PP_OCRV6_MANGA_FILES
+        if not (Path(model_dir) / filename).is_file()
+    ]
+
+
+def _ppocrv6_manga_resize_dimensions(width, height, max_side=960):
+    """Match the model author's page-size budget and 32-pixel alignment."""
+    if max(width, height) / max(1, min(width, height)) > 2:
+        ratio = min(1.0, (0.75 * max_side * max_side / (width * height)) ** 0.5)
+    else:
+        ratio = max_side / max(width, height)
+
+    resized_height = max(int(round(height * ratio / 32) * 32), 32)
+    resized_width = max(int(round(width * ratio / 32) * 32), 32)
+    return resized_width, resized_height
+
+
+def _ppocrv6_manga_decode_ctc(indices, vocabulary):
+    """Decode CTC tokens with greedy collapse and blank handling."""
+    result = []
+    previous = None
+    for index in indices:
+        index = int(index)
+        if index != 0 and index != previous and 0 <= index < len(vocabulary):
+            result.append(vocabulary[index])
+        previous = index
+    return ''.join(result)
+
+
+class PPOCRv6Manga:
+    name = 'ppocrv6manga'
+    readable_name = 'PP-OCRv6 Manga'
+    key = 'f'
+    config_entry = 'ppocrv6manga'
+    available = False
+    local = True
+    manual_language = False
+    coordinate_support = True
+    threading_support = True
+    capabilities = EngineCapabilities(
+        symbols=False,
+        symbol_bounding_boxes=False,
+        words=False,
+        word_bounding_boxes=False,
+        lines=True,
+        line_bounding_boxes=True,
+        paragraphs=True,
+        paragraph_bounding_boxes=True
+    )
+
+    def _import_dependencies(self):
+        logger.info('Loading dependencies for PP-OCRv6 Manga')
+        try:
+            import cv2
+            import onnxruntime as ort
+            import pyclipper
+            from huggingface_hub import snapshot_download
+        except ImportError as e:
+            logger.warning(
+                'Dependencies not available, PP-OCRv6 Manga will not work! '
+                'Install with pip install "owocr[ppocrv6manga]". '
+                f'Import error: {e}'
+            )
+            return False
+
+        self.cv2 = cv2
+        self.ort = ort
+        self.pyclipper = pyclipper
+        self.snapshot_download = snapshot_download
+        return True
+
+    def __init__(self, config=None):
+        config = config or {}
+        configured_path = str(config.get('ppocrv6manga_path', '')).strip()
+        self.model_root = (
+            Path(os.path.expandvars(os.path.expanduser(configured_path)))
+            if configured_path else get_cache_dir('ppocrv6manga')
+        )
+
+        try:
+            self.threads = max(0, int(config.get('threads', 0) or 0))
+        except (TypeError, ValueError):
+            self.threads = 0
+
+        self.det_model = None
+        self.rec_model = None
+        self.vocabulary = None
+        self._load_error = None
+
+        if self._import_dependencies():
+            self.available = True
+            logger.info(
+                'PP-OCRv6 Manga available; detector and recognizer will be downloaded '
+                'and loaded on first use'
+            )
+
+    def _load_model(self):
+        if self.det_model is not None and self.rec_model is not None:
+            return True
+
+        try:
+            if self.model_root.exists() and not self.model_root.is_dir():
+                raise NotADirectoryError(
+                    f'Configured PP-OCRv6 Manga path is not a directory: {self.model_root}'
+                )
+            self.model_root.mkdir(parents=True, exist_ok=True)
+
+            missing_files = _ppocrv6_manga_missing_files(self.model_root)
+            if missing_files:
+                logger.info(
+                    'Downloading PP-OCRv6 Manga v0.3 models to ' + str(self.model_root)
+                )
+                self.snapshot_download(
+                    repo_id=PP_OCRV6_MANGA_REPO,
+                    revision=PP_OCRV6_MANGA_REVISION,
+                    local_dir=str(self.model_root),
+                    allow_patterns=list(PP_OCRV6_MANGA_FILES),
+                )
+
+            missing_files = _ppocrv6_manga_missing_files(self.model_root)
+            if missing_files:
+                raise FileNotFoundError(
+                    'PP-OCRv6 Manga model download is incomplete. Missing: '
+                    + ', '.join(missing_files)
+                )
+
+            options = self.ort.SessionOptions()
+            options.graph_optimization_level = self.ort.GraphOptimizationLevel.ORT_ENABLE_ALL
+            options.execution_mode = self.ort.ExecutionMode.ORT_SEQUENTIAL
+            options.inter_op_num_threads = 1
+            if self.threads > 0:
+                options.intra_op_num_threads = self.threads
+
+            providers = ['CPUExecutionProvider']
+            self.det_model = self.ort.InferenceSession(
+                str(self.model_root / 'det' / 'manga_det.onnx'),
+                sess_options=options,
+                providers=providers,
+            )
+            self.rec_model = self.ort.InferenceSession(
+                str(self.model_root / 'rec' / 'manga_rec.onnx'),
+                sess_options=options,
+                providers=providers,
+            )
+            self.det_input_name = self.det_model.get_inputs()[0].name
+            self.rec_input_name = self.rec_model.get_inputs()[0].name
+
+            with open(self.model_root / 'ppocrv6_dict.txt', 'r', encoding='utf-8') as dictionary:
+                self.vocabulary = ['blank'] + [
+                    line.strip('\r\n') for line in dictionary
+                ] + [' ']
+
+            logger.info(
+                f'PP-OCRv6 Manga ready (ONNX Runtime CPU, {self.threads or "automatic"} threads)'
+            )
+            return True
+        except Exception as e:
+            self._load_error = str(e)
+            self.det_model = None
+            self.rec_model = None
+            self.vocabulary = None
+            logger.warning(f'Failed to load PP-OCRv6 Manga: {e}')
+            return False
+
+    def _box_score(self, prediction, polygon):
+        polygon = polygon.copy().astype(np.int32)
+        height, width = prediction.shape[:2]
+        x_min = int(np.clip(np.floor(polygon[:, 0].min()), 0, width - 1))
+        x_max = int(np.clip(np.ceil(polygon[:, 0].max()), 0, width - 1))
+        y_min = int(np.clip(np.floor(polygon[:, 1].min()), 0, height - 1))
+        y_max = int(np.clip(np.ceil(polygon[:, 1].max()), 0, height - 1))
+        if x_max < x_min or y_max < y_min:
+            return 0.0
+
+        score_mask = np.zeros((y_max - y_min + 1, x_max - x_min + 1), dtype=np.uint8)
+        polygon[:, 0] -= x_min
+        polygon[:, 1] -= y_min
+        self.cv2.fillPoly(score_mask, [polygon.reshape(-1, 2)], 1)
+        return float(self.cv2.mean(
+            prediction[y_min:y_max + 1, x_min:x_max + 1],
+            score_mask
+        )[0])
+
+    def _unclip(self, polygon, ratio=1.5):
+        polygon = polygon.astype(np.float32)
+        x, y = polygon[:, 0], polygon[:, 1]
+        area = 0.5 * abs(np.dot(x, np.roll(y, -1)) - np.dot(y, np.roll(x, -1)))
+        perimeter = np.linalg.norm(
+            np.roll(polygon, -1, axis=0) - polygon, axis=1
+        ).sum()
+        if area <= 0 or perimeter <= 0:
+            return None
+
+        offset = self.pyclipper.PyclipperOffset()
+        offset.AddPath(
+            polygon.astype(np.int32).tolist(),
+            self.pyclipper.JT_ROUND,
+            self.pyclipper.ET_CLOSEDPOLYGON,
+        )
+        paths = offset.Execute(area * ratio / perimeter)
+        if not paths:
+            return None
+        return np.asarray(
+            max(paths, key=lambda points: abs(self.cv2.contourArea(np.asarray(points, dtype=np.float32)))),
+            dtype=np.float32,
+        )
+
+    def _detect(self, image_bgr):
+        height, width = image_bgr.shape[:2]
+        resized_width, resized_height = _ppocrv6_manga_resize_dimensions(width, height)
+        resized = self.cv2.resize(image_bgr, (resized_width, resized_height))
+        detector_input = resized.astype(np.float32) / 255.0
+        detector_input = (
+            detector_input - np.array([0.485, 0.456, 0.406], dtype=np.float32)
+        ) / np.array([0.229, 0.224, 0.225], dtype=np.float32)
+        detector_input = detector_input.transpose((2, 0, 1))[np.newaxis, ...].astype(np.float32)
+
+        prediction = self.det_model.run(
+            None, {self.det_input_name: detector_input}
+        )[0]
+        prediction = np.asarray(prediction, dtype=np.float32)
+        if prediction.ndim == 4:
+            prediction = prediction[0, 0]
+        elif prediction.ndim == 3:
+            prediction = prediction[0]
+        else:
+            raise RuntimeError(
+                f'Unexpected PP-OCRv6 detector output shape: {prediction.shape}'
+            )
+
+        mask = prediction > 0.15
+        contours_result = self.cv2.findContours(
+            (mask * 255).astype(np.uint8),
+            self.cv2.RETR_LIST,
+            self.cv2.CHAIN_APPROX_SIMPLE,
+        )
+        contours = contours_result[-2]
+        boxes = []
+
+        for contour in contours:
+            polygon = contour.squeeze(1)
+            if polygon.ndim != 2 or polygon.shape[0] < 4:
+                continue
+            if self._box_score(prediction, polygon) < 0.25:
+                continue
+
+            polygon = self._unclip(polygon, ratio=1.5)
+            if polygon is None or len(polygon) < 4:
+                continue
+
+            _, (box_width, box_height), _ = self.cv2.minAreaRect(polygon)
+            if min(box_width, box_height) < 3:
+                continue
+
+            polygon[:, 0] = np.clip(
+                np.round(polygon[:, 0] / resized_width * width), 0, width
+            )
+            polygon[:, 1] = np.clip(
+                np.round(polygon[:, 1] / resized_height * height), 0, height
+            )
+            boxes.append(polygon.astype(np.float32))
+
+        return boxes
+
+    def _recognize(self, crop_bgr):
+        crop_height, crop_width = crop_bgr.shape[:2]
+        if crop_height > crop_width:
+            crop_bgr = self.cv2.rotate(
+                crop_bgr, self.cv2.ROTATE_90_COUNTERCLOCKWISE
+            )
+            crop_height, crop_width = crop_bgr.shape[:2]
+
+        target_width = max(16, int(round(48.0 * crop_width / max(1, crop_height))))
+        resized = self.cv2.resize(crop_bgr, (target_width, 48)).astype(np.float32) / 255.0
+        recognizer_input = ((resized - 0.5) / 0.5).transpose((2, 0, 1))[np.newaxis, ...]
+        recognizer_input = recognizer_input.astype(np.float32)
+
+        logits = self.rec_model.run(
+            None, {self.rec_input_name: recognizer_input}
+        )[0]
+        logits = np.asarray(logits, dtype=np.float32)
+        if logits.ndim == 3:
+            logits = logits[0]
+        elif logits.ndim == 4 and logits.shape[0] == 1:
+            logits = logits[0, :, 0, :]
+        else:
+            raise RuntimeError(
+                f'Unexpected PP-OCRv6 recognizer output shape: {logits.shape}'
+            )
+
+        token_ids = np.argmax(logits, axis=-1)
+        return _ppocrv6_manga_decode_ctc(token_ids, self.vocabulary)
+
+    def _to_generic_result(self, records, image_width, image_height):
+        lines = []
+        for polygon, text, is_vertical in records:
+            if not text:
+                continue
+
+            rotated_rect = self.cv2.minAreaRect(polygon.astype(np.float32))
+            corners = self.cv2.boxPoints(rotated_rect)
+            bbox = quad_to_bounding_box(
+                *corners.reshape(-1).tolist(),
+                image_width,
+                image_height,
+            )
+            word = Word(text=text, bounding_box=bbox)
+            lines.append(Line(
+                bounding_box=bbox,
+                words=[word],
+                text=text,
+                writing_direction='TOP_TO_BOTTOM' if is_vertical else 'LEFT_TO_RIGHT',
+            ))
+
+        if not lines:
+            paragraphs = []
+        else:
+            vertical_count = sum(
+                1 for line in lines
+                if line.writing_direction == 'TOP_TO_BOTTOM'
+            )
+            horizontal_count = len(lines) - vertical_count
+            if vertical_count >= horizontal_count:
+                lines.sort(key=lambda line: (
+                    -line.bounding_box.center_x,
+                    line.bounding_box.center_y,
+                ))
+                paragraph_direction = 'TOP_TO_BOTTOM'
+            else:
+                lines.sort(key=lambda line: (
+                    line.bounding_box.center_y,
+                    line.bounding_box.center_x,
+                ))
+                paragraph_direction = 'LEFT_TO_RIGHT'
+
+            paragraphs = [Paragraph(
+                bounding_box=merge_bounding_boxes(lines),
+                lines=lines,
+                writing_direction=paragraph_direction,
+            )]
+
+        return OcrResult(
+            image_properties=ImageProperties(width=image_width, height=image_height),
+            paragraphs=paragraphs,
+            engine_capabilities=self.capabilities,
+        )
+
+    def __call__(self, img):
+        image, is_path = input_to_pil_image(img)
+        if image is None:
+            return (False, 'Invalid image provided')
+
+        try:
+            if not self.available:
+                return (False, 'PP-OCRv6 Manga dependencies are not available')
+            if not self._load_model():
+                return (False, f'PP-OCRv6 Manga failed to load: {self._load_error}')
+
+            image_width, image_height = image.size
+            image_rgb = np.asarray(image.convert('RGB'))
+            image_bgr = self.cv2.cvtColor(image_rgb, self.cv2.COLOR_RGB2BGR)
+
+            detected_boxes = self._detect(image_bgr)
+            records = []
+            for polygon in detected_boxes:
+                x_min = max(0, int(np.floor(polygon[:, 0].min())))
+                x_max = min(image_width, int(np.ceil(polygon[:, 0].max())))
+                y_min = max(0, int(np.floor(polygon[:, 1].min())))
+                y_max = min(image_height, int(np.ceil(polygon[:, 1].max())))
+                if x_max <= x_min or y_max <= y_min:
+                    continue
+
+                crop = image_bgr[y_min:y_max, x_min:x_max].copy()
+                is_vertical = crop.shape[0] > crop.shape[1]
+                text = self._recognize(crop)
+                if text:
+                    records.append((polygon, text, is_vertical))
+
+            result = self._to_generic_result(records, image_width, image_height)
+            return (True, result)
+        except Exception as e:
+            logger.exception(f'PP-OCRv6 Manga failed: {e}')
+            return (False, f'PP-OCRv6 Manga failed: {e}')
+        finally:
+            if is_path:
+                image.close()
