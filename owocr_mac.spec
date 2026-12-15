@@ -21,6 +21,8 @@ if kernels_spec is not None:
 
 datas += [( 'third_party_licenses/manga-ocr-CPT-LICENSE', 'third_party_licenses' )]
 datas += [( 'third_party_licenses/manga-ocr-CPT-NOTICE.md', 'third_party_licenses' )]
+datas += [( 'third_party_licenses/PP-OCRv6-Manga-LICENSE', 'third_party_licenses' )]
+datas += [( 'third_party_licenses/PP-OCRv6-Manga-NOTICE.md', 'third_party_licenses' )]
 datas += [( 'owocr/data', 'owocr/data' )]
 datas += [( 'ndlocr_lite/config', 'ndlocr_lite/config' )]
 hiddenimports = collect_submodules('pynputfix')
