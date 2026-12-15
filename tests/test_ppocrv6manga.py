@@ -2,9 +2,13 @@ from pathlib import Path
 
 from owocr.ocr import (
     PP_OCRV6_MANGA_FILES,
+    PP_OCRV6_MANGA_FP16_FILES,
+    PP_OCRV6_MANGA_FP32_FILES,
+    PP_OCRV6_MANGA_LM_FILE,
     PPOCRv6Manga,
     _ppocrv6_manga_decode_ctc,
     _ppocrv6_manga_missing_files,
+    _ppocrv6_manga_model_files,
     _ppocrv6_manga_resize_dimensions,
 )
 
@@ -30,11 +34,26 @@ def test_ppocrv6_manga_long_strip_uses_limited_pixel_budget():
 
 
 def test_ppocrv6_manga_download_manifest_is_complete():
-    assert PP_OCRV6_MANGA_FILES == (
+    assert PP_OCRV6_MANGA_FILES == PP_OCRV6_MANGA_FP16_FILES
+    assert PP_OCRV6_MANGA_FP16_FILES == (
+        "config.json",
+        "ppocrv6_dict.txt",
+        "det/manga_det_fp16.onnx",
+        "rec/manga_rec_fp16.onnx",
+    )
+    assert PP_OCRV6_MANGA_FP32_FILES == (
         "config.json",
         "ppocrv6_dict.txt",
         "det/manga_det.onnx",
         "rec/manga_rec.onnx",
+    )
+    assert _ppocrv6_manga_model_files("fp16", use_lm=True) == (
+        *PP_OCRV6_MANGA_FP16_FILES,
+        PP_OCRV6_MANGA_LM_FILE,
+    )
+    assert _ppocrv6_manga_model_files("fp32", use_lm=True) == (
+        *PP_OCRV6_MANGA_FP32_FILES,
+        PP_OCRV6_MANGA_LM_FILE,
     )
 
 
