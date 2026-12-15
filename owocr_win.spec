@@ -46,6 +46,7 @@ hiddenimports += collect_submodules('pystrayfix')
 hiddenimports += collect_submodules('desktop_notifier')
 hiddenimports += collect_submodules('onnxruntime')
 hiddenimports += openvino_hiddenimports
+hiddenimports += ['owocr.ppocrv6_lm']
 
 # On Windows, PyInstaller may not resolve torchvision._C through the package's
 # import hook because importing torchvision can fail before its extension is
