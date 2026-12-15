@@ -334,6 +334,10 @@ class ConfigGUI:
                 ('charspot_path', 'str', 'Root folder for CharSpot models (separate small/ and nano/ folders; blank = app cache)', ''),
                 ('threads', 'int', 'ONNX Runtime CPU threads (0 = automatic)', 0),
             ],
+            'ppocrv6manga': [
+                ('ppocrv6manga_path', 'str', 'PP-OCRv6 Manga model directory (blank = app cache; missing files are downloaded)', ''),
+                ('threads', 'int', 'ONNX Runtime CPU threads (0 = automatic)', 0),
+            ],
             'meikiocr': [
                 ('meikiocr_path', 'str', 'MeikiOCR local ONNX model directory or dedicated Hugging Face cache root (blank = default)', ''),
             ],
