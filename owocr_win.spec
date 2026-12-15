@@ -1,5 +1,5 @@
 # -*- mode: python ; coding: utf-8 -*-
-from PyInstaller.utils.hooks import collect_data_files, collect_submodules
+from PyInstaller.utils.hooks import collect_data_files, collect_dynamic_libs, collect_submodules
 from PyInstaller.utils.win32.versioninfo import (
     VSVersionInfo,
     FixedFileInfo,
@@ -40,11 +40,13 @@ hiddenimports += collect_submodules('manga_ocr_charspot_nano')
 hiddenimports += collect_submodules('hayai_ocr')
 hiddenimports += collect_submodules('pystrayfix')
 hiddenimports += collect_submodules('desktop_notifier')
+hiddenimports += collect_submodules('onnxruntime')
 
 # On Windows, PyInstaller may not resolve torchvision._C through the package's
 # import hook because importing torchvision can fail before its extension is
 # found. Add the native extension directly from the installed wheel.
 binaries = []
+binaries += collect_dynamic_libs('onnxruntime')
 torchvision_spec = importlib.util.find_spec('torchvision')
 if torchvision_spec and torchvision_spec.origin:
     torchvision_dir = pathlib.Path(torchvision_spec.origin).parent
