@@ -35,6 +35,7 @@ hiddenimports += collect_submodules('pystrayfix')
 hiddenimports += collect_submodules('desktop_notifier')
 hiddenimports += collect_submodules('onnxruntime')
 hiddenimports += openvino_hiddenimports
+hiddenimports += ['owocr.ppocrv6_lm']
 
 info_plist = {
     'CFBundleShortVersionString': __version_string__,
