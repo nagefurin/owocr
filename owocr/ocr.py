@@ -4050,12 +4050,10 @@ class PPOCRv6Manga:
             self.pyclipper.ET_CLOSEDPOLYGON,
         )
         paths = offset.Execute(area * ratio / perimeter)
-        if not paths:
+        # The reference post-processor rejects ambiguous multi-polygon expansions.
+        if len(paths) != 1:
             return None
-        return np.asarray(
-            max(paths, key=lambda points: abs(self.cv2.contourArea(np.asarray(points, dtype=np.float32)))),
-            dtype=np.float32,
-        )
+        return np.asarray(paths[0], dtype=np.float32)
 
     def _detect(self, image_bgr):
         height, width = image_bgr.shape[:2]
