@@ -335,8 +335,10 @@ class ConfigGUI:
                 ('threads', 'int', 'ONNX Runtime CPU threads (0 = automatic)', 0),
             ],
             'ppocrv6manga': [
+                ('precision', 'dropdown', 'Model precision (FP16 = smaller; FP32 = larger)', ['fp16', 'fp32']),
+                ('use_lm', 'bool', 'Enable experimental character language-model correction (may change text)', False),
                 ('ppocrv6manga_path', 'str', 'PP-OCRv6 Manga model directory (blank = app cache; missing files are downloaded)', ''),
-                ('threads', 'int', 'ONNX Runtime CPU threads (0 = automatic)', 0),
+                ('threads', 'int', 'OpenVINO CPU inference threads (0 = automatic)', 0),
             ],
             'meikiocr': [
                 ('meikiocr_path', 'str', 'MeikiOCR local ONNX model directory or dedicated Hugging Face cache root (blank = default)', ''),
